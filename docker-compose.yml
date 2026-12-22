@@ -1,0 +1,103 @@
+# AnimeVault — Compose para este OpenMediaVault 7.
+# Pegar en el plugin Compose. No incluye FlareSolverr: ya existe en el NAS.
+#
+# network_mode: host, igual que el resto de aplicaciones *arr de este NAS.
+# Así AnimeVault alcanza en el propio host:
+#   qBittorrent  http://127.0.0.1:8080   (WebUI publicada por Gluetun como 8080:8080)
+#   FlareSolverr http://127.0.0.1:8191/v1 (contenedor flaresolverr, network_mode host)
+#   Jellyfin     http://127.0.0.1:8096
+#   Plex         http://127.0.0.1:32400  (network_mode host)
+# La UI queda en el NAS: http://192.168.1.7:8765
+# Con network_mode: host, Docker ignora "ports:". No hace falta publicar 8765.
+#
+# AnimeVault NO usa network_mode: service:gluetun.
+# qBittorrent sí está detrás de Gluetun. La VPN se queda en qBittorrent.
+#
+# Hardlinks: qBittorrent solo ve el disco Cloud montado en /data.
+# AnimeVault monta exactamente esa misma ruta de host en /data.
+# No montar aquí los otros discos de Plex o Jellyfin: son otros sistemas
+# de archivos y el hardlink fallaría.
+#
+# Subcarpetas confirmadas:
+#   Cloud/downloads     -> /data/downloads
+#   Cloud/media/anime   -> /data/media/anime
+# Jellyfin y Plex montan Cloud como /Anime2, así que el mismo fichero
+# se ve como /data/media/anime/... dentro de AnimeVault y como
+# /Anime2/media/anime/... dentro de Jellyfin/Plex.
+#
+# IP del NAS OMV7: 192.168.1.7, dentro de la subred 192.168.1.0/24.
+# Gluetun FIREWALL_OUTBOUND_SUBNETS=192.168.1.0/24 coincide con esa subred.
+# Jellyfin PublishedServerUrl sigue en 192.168.0.5: no coincide con la LAN.
+# AnimeVault usa network_mode host y llama a los servicios locales en 127.0.0.1,
+# incluido Jellyfin en http://127.0.0.1:8096. Ese ajuste no bloquea AnimeVault.
+# No se modifica la pila de Jellyfin.
+#
+# Los nombres de entorno son el contrato público y también se editan en la UI.
+
+name: animevault
+
+services:
+  animevault:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: animevault
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      PUID: "1000"
+      PGID: "100"
+      TZ: "America/Tijuana"
+      UMASK: "002"
+      DATA_DIR: /app/data
+      MEDIA_ROOT: /data
+      # Confirmado: Cloud/downloads y Cloud/media/anime.
+      DOWNLOADS_DIR: /data/downloads
+      LIBRARY_DIR: /data/media/anime
+      ANIMEVAULT_PORT: "8765"
+      # SQLite por defecto. PostgreSQL no forma parte de este Compose.
+      DATABASE_URL: ""
+      #
+      # qBittorrent detrás de Gluetun. Con red de host, 127.0.0.1:8080
+      # es el puerto que Gluetun publica en el NAS.
+      QBIT_HOST: "127.0.0.1"
+      QBIT_PORT: "8080"
+      # Usuario, contraseña y categoría son opcionales y pueden quedar vacíos.
+      QBIT_USER: ""
+      QBIT_PASS: ""
+      QBIT_CATEGORY: ""
+      #
+      # FlareSolverr existente: contenedor flaresolverr, network_mode host, puerto 8191.
+      # Con AnimeVault también en red de host, 127.0.0.1 es la dirección correcta.
+      # http://flaresolverr:8191/v1 no resuelve: ese nombre DNS solo existe en una red bridge.
+      FLARESOLVERR_URL: "http://127.0.0.1:8191/v1"
+      #
+      # Telegram apagado hasta configurarlo.
+      TELEGRAM_BOT_TOKEN: ""
+      TELEGRAM_CHAT_ID: ""
+      TELEGRAM_ENABLED: "false"
+      TELEGRAM_POLLING_ENABLED: "false"
+      #
+      # Jellyfin publica 8096. Plex escucha 32400 en la red del host.
+      # Clave, token e identificadores de biblioteca son opcionales.
+      JELLYFIN_URL: "http://127.0.0.1:8096"
+      JELLYFIN_API_KEY: ""
+      JELLYFIN_LIBRARY_ID: ""
+      PLEX_URL: "http://127.0.0.1:32400"
+      PLEX_TOKEN: ""
+      PLEX_LIBRARY_SECTION_ID: ""
+    volumes:
+      # Persistencia de la aplicación. Otras pilas de este NAS usan
+      # /appdata/<app>/config; aquí se propone /appdata/animevault.
+      - /appdata/animevault:/app/data
+      # Mismo disco Cloud que monta qBittorrent en /data.
+      - /srv/dev-disk-by-uuid-59b1673f-7402-4130-aead-1f1c7475be56/Cloud:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+
+# PostgreSQL no se incluye. SQLite vive en /app/data/animevault.db.
+# No hay servicio flaresolverr en esta pila.
