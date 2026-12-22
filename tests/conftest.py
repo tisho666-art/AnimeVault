@@ -16,6 +16,7 @@ def isolated_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("LIBRARY_DIR", str(tmp_path / "library"))
     monkeypatch.setenv("TELEGRAM_ENABLED", "false")
     monkeypatch.setenv("TELEGRAM_POLLING_ENABLED", "false")
+    monkeypatch.setenv("ANIMEVAULT_DISABLE_SCHEDULER", "true")
     reset_env_settings()
     yield
     reset_env_settings()

@@ -23,6 +23,7 @@ from app.notify.telegram import telegram_service
 from app.services.downloads import DownloadService
 from app.services.settings import SettingsService
 from app.services.status import collect_status, test_flaresolverr
+from app.services.watchlist import WatchlistService
 from app.timeutil import utcnow_iso
 
 router = APIRouter(prefix="/api")
@@ -45,6 +46,7 @@ class GrabBody(BaseModel):
     release_id: int | None = None
     indexer_id: int | None = None
     anime_id: int | None = None
+    library_item_id: int | None = None
 
 
 class ImportBody(BaseModel):
@@ -86,6 +88,42 @@ class IndexerUpdateBody(BaseModel):
     use_flaresolverr: bool | None = None
     cloudflare_fallback: bool | None = None
     priority: int | None = None
+    name: str | None = None
+
+
+class IndexerCreateBody(BaseModel):
+    name: str
+    indexer_type: str
+    base_url: str
+    api_key: str | None = None
+    extra_params: str | None = None
+    enabled: bool = True
+    use_flaresolverr: bool = False
+    cloudflare_fallback: bool = True
+    priority: int = 50
+
+
+class WatchlistAddBody(BaseModel):
+    anime_id: int
+    monitored: bool = True
+    preferred_resolution: str | None = None
+    allowed_groups: list[str] | str | None = None
+    blocked_groups: list[str] | str | None = None
+    required_words: list[str] | str | None = None
+    excluded_words: list[str] | str | None = None
+    preferred_audio_subs: str | None = None
+
+
+class WatchlistUpdateBody(BaseModel):
+    monitored: bool | None = None
+    preferred_resolution: str | None = None
+    allowed_groups: list[str] | str | None = None
+    blocked_groups: list[str] | str | None = None
+    required_words: list[str] | str | None = None
+    excluded_words: list[str] | str | None = None
+    preferred_audio_subs: str | None = None
+    library_season: int | None = None
+    transfer_mode: str | None = None
 
 
 def _http(request: Request):
@@ -134,6 +172,9 @@ def list_indexers() -> list[dict[str, Any]]:
                 "base_url": row.base_url,
                 "use_flaresolverr": bool(row.use_flaresolverr),
                 "cloudflare_fallback": bool(row.cloudflare_fallback),
+                "api_key": "********" if row.api_key else "",
+                "extra_params": row.extra_params,
+                "categories": row.categories,
                 "last_success_at": row.last_success_at,
                 "last_error": row.last_error,
             }
@@ -151,6 +192,8 @@ def update_indexer(indexer_id: int, body: IndexerUpdateBody) -> dict[str, Any]:
         if row is None:
             raise HTTPException(404, "Indexer no encontrado")
         payload = body.model_dump(exclude_unset=True)
+        if payload.get("api_key") == "********":
+            payload.pop("api_key")
         for key, value in payload.items():
             if isinstance(value, bool):
                 setattr(row, key, 1 if value else 0)
@@ -162,6 +205,34 @@ def update_indexer(indexer_id: int, body: IndexerUpdateBody) -> dict[str, Any]:
     except HTTPException:
         session.rollback()
         raise
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
+@router.post("/indexers")
+def create_indexer(body: IndexerCreateBody) -> dict[str, Any]:
+    session = session_scope()
+    try:
+        now = utcnow_iso()
+        row = Indexer(
+            name=body.name.strip(),
+            indexer_type=body.indexer_type.strip().lower(),
+            enabled=1 if body.enabled else 0,
+            priority=body.priority,
+            base_url=body.base_url.strip(),
+            api_key=body.api_key,
+            extra_params=body.extra_params,
+            use_flaresolverr=1 if body.use_flaresolverr else 0,
+            cloudflare_fallback=1 if body.cloudflare_fallback else 0,
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(row)
+        session.commit()
+        return {"id": row.id, "name": row.name}
     except Exception:
         session.rollback()
         raise
@@ -355,24 +426,73 @@ async def scan_library(request: Request) -> dict[str, Any]:
 def watchlist() -> list[dict[str, Any]]:
     session = session_scope()
     try:
-        rows = session.query(LibraryItem).all()
-        payload = []
-        for item in rows:
-            anime = session.get(Anime, item.anime_id)
-            payload.append(
-                {
-                    "id": item.id,
-                    "anime_id": item.anime_id,
-                    "title": anime.title_official if anime else None,
-                    "monitored": bool(item.monitored),
-                    "preferred_resolution": item.preferred_resolution,
-                    "status": anime.status if anime else None,
-                    "cover_url": anime.cover_url if anime else None,
-                }
-            )
-        return payload
+        return WatchlistService(session).list_items(include_logs=True)
     finally:
         session.close()
+
+
+@router.post("/watchlist")
+def add_watchlist(body: WatchlistAddBody) -> dict[str, Any]:
+    session = session_scope()
+    try:
+        item = WatchlistService(session).add(body.anime_id, **body.model_dump(exclude={"anime_id"}))
+        session.commit()
+        return WatchlistService(session).serialize(item, include_logs=True)
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(404, str(exc)) from exc
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
+@router.put("/watchlist/{item_id}")
+def update_watchlist(item_id: int, body: WatchlistUpdateBody) -> dict[str, Any]:
+    session = session_scope()
+    try:
+        item = WatchlistService(session).update(item_id, body.model_dump(exclude_unset=True))
+        session.commit()
+        return WatchlistService(session).serialize(item, include_logs=True)
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(404, str(exc)) from exc
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
+@router.delete("/watchlist/{item_id}")
+def delete_watchlist(item_id: int) -> dict[str, str]:
+    session = session_scope()
+    try:
+        WatchlistService(session).delete(item_id)
+        session.commit()
+        return {"status": "removed"}
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(404, str(exc)) from exc
+    finally:
+        session.close()
+
+
+@router.post("/watchlist/scan")
+async def scan_watchlist_now(request: Request) -> dict[str, Any]:
+    worker = getattr(request.app.state, "scheduler", None)
+    if worker is None:
+        raise HTTPException(503, "Scheduler no disponible")
+    return await worker.run_job("watchlist_scan")
+
+
+@router.post("/watchlist/{item_id}/scan")
+async def scan_watchlist_item(item_id: int, request: Request) -> dict[str, Any]:
+    worker = getattr(request.app.state, "scheduler", None)
+    if worker is None:
+        raise HTTPException(503, "Scheduler no disponible")
+    return await worker.run_job("watchlist_scan", library_item_id=item_id)
 
 
 @router.post("/metadata/search")
@@ -531,6 +651,7 @@ def logs(module: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
                 "module": row.module,
                 "level": row.level,
                 "message": row.message,
+                "details_json": row.details_json,
                 "created_at": row.created_at,
             }
             for row in rows

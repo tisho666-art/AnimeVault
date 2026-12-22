@@ -167,6 +167,7 @@ class QBittorrentClient:
                     "eta": item.get("eta"),
                     "category": item.get("category"),
                     "save_path": item.get("save_path"),
+                    "content_path": item.get("content_path"),
                     "size": item.get("size"),
                     "magnet_uri": item.get("magnet_uri"),
                 }

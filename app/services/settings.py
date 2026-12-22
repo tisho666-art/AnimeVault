@@ -5,7 +5,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_env_settings
-from app.db.models import Indexer, PathMapping, Setting, TelegramNotificationSettings
+from app.db.models import Indexer, PathMapping, ScheduledJob, Setting, TelegramNotificationSettings
 from app.timeutil import utcnow_iso
 
 DEFAULTS: dict[str, str] = {
@@ -43,6 +43,9 @@ DEFAULTS: dict[str, str] = {
     "mal_client_id": "",
     "anilist_username": "",
     "mal_username": "",
+    "watchlist_scan_interval_seconds": "900",
+    "download_poll_interval_seconds": "30",
+    "scheduler_enabled": "true",
 }
 
 ENV_KEYS = {
@@ -126,6 +129,7 @@ class SettingsService:
             )
         self._seed_indexers(now)
         self._seed_path_mappings()
+        self._seed_scheduled_jobs()
         self.session.flush()
 
     def _seed_indexers(self, now: str) -> None:
@@ -163,6 +167,25 @@ class SettingsService:
         for client, remote, local in wanted:
             if (client, remote) not in existing:
                 self.session.add(PathMapping(client=client, remote_path=remote, local_path=local))
+
+    def _seed_scheduled_jobs(self) -> None:
+        wanted = {
+            "watchlist_scan": 900,
+            "download_poll": 30,
+        }
+        existing = {row.job_key for row in self.session.query(ScheduledJob).all()}
+        now = utcnow_iso()
+        for key, interval in wanted.items():
+            if key in existing:
+                continue
+            self.session.add(
+                ScheduledJob(
+                    job_key=key,
+                    enabled=1,
+                    interval_seconds=interval,
+                    next_run_at=now,
+                )
+            )
 
     def get(self, key: str, default: str = "") -> str:
         row = self.session.get(Setting, key)

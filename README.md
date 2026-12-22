@@ -1,8 +1,8 @@
 # AnimeVault
 
-Backend de la Fase 2: búsqueda en indexers, qBittorrent, importación a la biblioteca, metadatos, refresco de Jellyfin/Plex y bot de Telegram.
+AnimeVault busca, monitoriza, descarga y organiza anime. Incluye el backend de indexers, qBittorrent, importación, metadatos, Jellyfin/Plex y Telegram, más el scheduler de watchlist y la interfaz web en español.
 
-La UI web y el scheduler de watchlist quedan para la Fase 3.
+La UI se abre en `http://192.168.1.7:8765` (Buscador, Descargas, Watchlist, Configuración y Logs).
 
 ## Arranque local
 

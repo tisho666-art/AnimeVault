@@ -1,0 +1,75 @@
+{% if notice %}
+<p class="text-emerald-400 text-sm mb-3">{{ notice }}</p>
+{% endif %}
+{% if error %}
+<p class="text-rose-400 text-sm mb-3">{{ error }}</p>
+{% endif %}
+{% if not items %}
+<p class="text-zinc-500">La watchlist está vacía. Añade series desde el Buscador o importa una lista.</p>
+{% else %}
+<div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+  {% for item in items %}
+  <article class="bg-vault-900 border border-zinc-800 rounded-2xl overflow-hidden flex flex-col">
+    <div class="flex gap-3 p-3">
+      {% if item.cover_url or item.cover_cache_path %}
+      <img src="{% if item.cover_cache_path %}/covers/{{ item.anime_id }}{% else %}{{ item.cover_url }}{% endif %}" alt=""
+           class="w-20 h-28 object-cover rounded-lg bg-zinc-800"
+           onerror="this.onerror=null;{% if item.cover_url %}this.src='{{ item.cover_url }}';{% else %}this.remove();{% endif %}">
+      {% else %}
+      <div class="w-20 h-28 rounded-lg bg-zinc-800 flex items-center justify-center text-[10px] text-zinc-500 text-center px-1">Sin carátula</div>
+      {% endif %}
+      <div class="min-w-0 flex-1">
+        <h3 class="font-medium leading-tight">{{ item.title }}</h3>
+        <p class="text-xs text-zinc-500 mt-1">{{ item.status_label }} · {{ item.season_year or '' }}</p>
+        <p class="text-xs text-zinc-400 mt-2">Episodios {{ item.imported_count }}{% if item.episode_count %} / {{ item.episode_count }}{% endif %}</p>
+        <div class="mt-2 h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+          {% set pct = (item.imported_count / item.episode_count * 100) if item.episode_count else 0 %}
+          <div class="h-full bg-emerald-500" style="width: {{ pct }}%"></div>
+        </div>
+        <p class="text-xs mt-2 {% if item.monitored %}text-emerald-400{% else %}text-zinc-500{% endif %}">
+          {{ 'Monitorizada' if item.monitored else 'En pausa' }}
+        </p>
+      </div>
+    </div>
+    <form hx-post="/ui/watchlist/{{ item.id }}" hx-target="#watchlist-panel" class="px-3 pb-3 grid grid-cols-2 gap-2 text-xs">
+      <label class="col-span-2 flex items-center gap-2"><input type="checkbox" name="monitored" {% if item.monitored %}checked{% endif %}> Monitorizar</label>
+      <select name="preferred_resolution" class="bg-vault-950 border border-zinc-700 rounded px-2 py-1">
+        <option value="">Resolución</option>
+        {% for res in ['1080p', '720p', '2160p'] %}
+        <option value="{{ res }}" {% if item.preferred_resolution == res %}selected{% endif %}>{{ res }}</option>
+        {% endfor %}
+      </select>
+      <select name="preferred_audio_subs" class="bg-vault-950 border border-zinc-700 rounded px-2 py-1">
+        <option value="">Audio/subs</option>
+        {% for audio in ['ESP', 'ENG', 'Multi', 'RAW'] %}
+        <option value="{{ audio }}" {% if item.preferred_audio_subs == audio %}selected{% endif %}>{{ audio }}</option>
+        {% endfor %}
+      </select>
+      <input name="allowed_groups" value="{{ item.allowed_groups|join(', ') }}" placeholder="Grupos permitidos" class="col-span-2 bg-vault-950 border border-zinc-700 rounded px-2 py-1">
+      <input name="blocked_groups" value="{{ item.blocked_groups|join(', ') }}" placeholder="Grupos bloqueados" class="col-span-2 bg-vault-950 border border-zinc-700 rounded px-2 py-1">
+      <input name="required_words" value="{{ item.required_words|join(', ') }}" placeholder="Palabras obligatorias" class="col-span-2 bg-vault-950 border border-zinc-700 rounded px-2 py-1">
+      <input name="excluded_words" value="{{ item.excluded_words|join(', ') }}" placeholder="Palabras excluidas" class="col-span-2 bg-vault-950 border border-zinc-700 rounded px-2 py-1">
+      <input type="hidden" name="library_season" value="{{ item.library_season or 1 }}">
+      <button class="bg-zinc-800 hover:bg-zinc-700 rounded px-2 py-1">Guardar reglas</button>
+      <button type="button" class="bg-violet-700 hover:bg-violet-600 rounded px-2 py-1"
+              hx-post="/ui/watchlist/{{ item.id }}/scan" hx-target="#watchlist-panel">Buscar serie</button>
+      <button type="button" class="bg-zinc-800 rounded px-2 py-1"
+              hx-post="/ui/watchlist/{{ item.id }}/toggle" hx-target="#watchlist-panel">{{ 'Pausar' if item.monitored else 'Reanudar' }}</button>
+      <button type="button" class="bg-rose-900/50 rounded px-2 py-1"
+              hx-post="/ui/watchlist/{{ item.id }}/delete" hx-target="#watchlist-panel" hx-confirm="¿Quitar de la watchlist?">Quitar</button>
+    </form>
+    <div class="px-3 pb-3">
+      <div class="text-xs text-zinc-500 mb-1">Registros de coincidencias</div>
+      <ul class="text-xs space-y-1 max-h-28 overflow-auto">
+        {% for log in item.match_logs %}
+        <li class="text-zinc-400"><span class="text-zinc-600">{{ log.created_at }}</span> {{ log.message }}</li>
+        {% else %}
+        <li class="text-zinc-600">Sin registros todavía.</li>
+        {% endfor %}
+      </ul>
+      {% if item.last_search_at %}<p class="text-[11px] text-zinc-600 mt-1">Última búsqueda: {{ item.last_search_at }}</p>{% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}
