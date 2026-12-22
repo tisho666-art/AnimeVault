@@ -14,7 +14,7 @@
         <td class="py-1.5 pr-3 text-zinc-500 whitespace-nowrap">{{ log.created_at }}</td>
         <td class="py-1.5 pr-3">{{ log.module }}</td>
         <td class="py-1.5 pr-3 {% if log.level == 'error' %}text-rose-400{% elif log.level == 'warning' %}text-amber-300{% else %}text-zinc-400{% endif %}">{{ log.level }}</td>
-        <td class="py-1.5">{{ log.message }}</td>
+        <td class="py-1.5">{{ log.message|friendly }}</td>
       </tr>
       {% else %}
       <tr><td colspan="4" class="py-3 text-zinc-500">No hay logs.</td></tr>

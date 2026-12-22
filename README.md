@@ -31,6 +31,10 @@ Usar `Dockerfile` y `docker-compose.yml`. Valores de este NAS:
 
 Dejar vacíos la contraseña de qBittorrent y los tokens de Jellyfin/Plex hasta configurarlos.
 
+Indexers extra, incluidos semi-privados y privados, se añaden en Configuración. Las credenciales se guardan en SQLite y no se versionan. TMDB necesita `TMDB_API_KEY`. AniDB necesita un cliente registrado en `ANIDB_CLIENT`. Si faltan, la UI lo indica y se usa AniList.
+
+El idioma por defecto es español latino (`LAT`). El inglés (`ENG`) se acepta con menor prioridad.
+
 ## Tests
 
 ```bash

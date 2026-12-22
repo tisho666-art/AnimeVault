@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.library.language import audio_matches_preference
 from app.library.parser import parse_release_name
 
 
@@ -65,7 +66,7 @@ class SeriesRules:
             blocked_groups=parse_word_list(item.blocked_groups),
             required_words=parse_word_list(item.required_words),
             excluded_words=parse_word_list(item.excluded_words),
-            preferred_audio_subs=(item.preferred_audio_subs or "").strip() or None,
+            preferred_audio_subs=(item.preferred_audio_subs or "").strip() or "LAT",
         )
 
 
@@ -120,11 +121,12 @@ def evaluate_release(title: str, rules: SeriesRules, extra: dict[str, Any] | Non
         if _contains_word(title, word):
             reasons.append(f"contiene la palabra excluida «{word}»")
 
-    preferred_audio = _norm(rules.preferred_audio_subs)
+    preferred_audio = (rules.preferred_audio_subs or "").strip() or None
     if preferred_audio:
-        found_audio = _norm(audio)
-        if found_audio != preferred_audio:
-            reasons.append(f"audio/subs {audio or 'desconocido'} distinto de {rules.preferred_audio_subs}")
+        if not audio_matches_preference(audio, preferred_audio):
+            reasons.append(
+                f"audio/subs {audio or 'desconocido'} no encaja con {rules.preferred_audio_subs}"
+            )
 
     return RuleDecision(
         accepted=not reasons,

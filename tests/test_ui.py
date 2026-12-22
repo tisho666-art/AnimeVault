@@ -16,12 +16,18 @@ def test_spanish_views_and_health():
             ("/buscar", "Buscador"),
             ("/descargas", "Descargas"),
             ("/watchlist", "Watchlist"),
-            ("/config", "Probar FlareSolverr"),
+            ("/config", "Añadir indexer"),
         ):
             response = client.get(path)
             assert response.status_code == 200, path
             assert needle in response.text
             assert "AnimeVault" in response.text
+        config = client.get("/config")
+        assert "TMDB" in config.text
+        assert "AniDB" in config.text
+        assert "falta la API key" in config.text
+        watch = client.get("/watchlist")
+        assert "español latino" in watch.text
 
         static = client.get("/static/htmx.min.js")
         assert static.status_code == 200

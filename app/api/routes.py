@@ -20,7 +20,9 @@ from app.media_servers.jellyfin import JellyfinClient, JellyfinError
 from app.media_servers.plex import PlexClient, PlexError
 from app.metadata.service import MetadataService
 from app.notify.telegram import telegram_service
+from app.indexers.credentials import IndexerConfigError
 from app.services.downloads import DownloadService
+from app.services.indexers import IndexerService
 from app.services.settings import SettingsService
 from app.services.status import collect_status, test_flaresolverr
 from app.services.watchlist import WatchlistService
@@ -89,6 +91,12 @@ class IndexerUpdateBody(BaseModel):
     cloudflare_fallback: bool | None = None
     priority: int | None = None
     name: str | None = None
+    privacy: str | None = None
+    username: str | None = None
+    password: str | None = None
+    passkey: str | None = None
+    cookie: str | None = None
+    indexer_type: str | None = None
 
 
 class IndexerCreateBody(BaseModel):
@@ -101,6 +109,12 @@ class IndexerCreateBody(BaseModel):
     use_flaresolverr: bool = False
     cloudflare_fallback: bool = True
     priority: int = 50
+    privacy: str = "public"
+    username: str | None = None
+    password: str | None = None
+    passkey: str | None = None
+    cookie: str | None = None
+    categories: str | None = None
 
 
 class WatchlistAddBody(BaseModel):
@@ -173,6 +187,11 @@ def list_indexers() -> list[dict[str, Any]]:
                 "use_flaresolverr": bool(row.use_flaresolverr),
                 "cloudflare_fallback": bool(row.cloudflare_fallback),
                 "api_key": "********" if row.api_key else "",
+                "privacy": row.privacy or "public",
+                "username": row.username or "",
+                "password": "********" if row.password else "",
+                "passkey": "********" if row.passkey else "",
+                "cookie": "********" if row.cookie else "",
                 "extra_params": row.extra_params,
                 "categories": row.categories,
                 "last_success_at": row.last_success_at,
@@ -192,19 +211,16 @@ def update_indexer(indexer_id: int, body: IndexerUpdateBody) -> dict[str, Any]:
         if row is None:
             raise HTTPException(404, "Indexer no encontrado")
         payload = body.model_dump(exclude_unset=True)
-        if payload.get("api_key") == "********":
-            payload.pop("api_key")
-        for key, value in payload.items():
-            if isinstance(value, bool):
-                setattr(row, key, 1 if value else 0)
-            else:
-                setattr(row, key, value)
-        row.updated_at = utcnow_iso()
+        IndexerService(session).update(indexer_id, payload)
         session.commit()
+        row = session.get(Indexer, indexer_id)
         return {"id": row.id, "name": row.name, "enabled": bool(row.enabled)}
     except HTTPException:
         session.rollback()
         raise
+    except IndexerConfigError as exc:
+        session.rollback()
+        raise HTTPException(400, str(exc)) from exc
     except Exception:
         session.rollback()
         raise
@@ -216,23 +232,12 @@ def update_indexer(indexer_id: int, body: IndexerUpdateBody) -> dict[str, Any]:
 def create_indexer(body: IndexerCreateBody) -> dict[str, Any]:
     session = session_scope()
     try:
-        now = utcnow_iso()
-        row = Indexer(
-            name=body.name.strip(),
-            indexer_type=body.indexer_type.strip().lower(),
-            enabled=1 if body.enabled else 0,
-            priority=body.priority,
-            base_url=body.base_url.strip(),
-            api_key=body.api_key,
-            extra_params=body.extra_params,
-            use_flaresolverr=1 if body.use_flaresolverr else 0,
-            cloudflare_fallback=1 if body.cloudflare_fallback else 0,
-            created_at=now,
-            updated_at=now,
-        )
-        session.add(row)
+        row = IndexerService(session).create(body.model_dump())
         session.commit()
         return {"id": row.id, "name": row.name}
+    except IndexerConfigError as exc:
+        session.rollback()
+        raise HTTPException(400, str(exc)) from exc
     except Exception:
         session.rollback()
         raise

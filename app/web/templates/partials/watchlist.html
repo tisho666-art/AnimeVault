@@ -41,8 +41,8 @@
       </select>
       <select name="preferred_audio_subs" class="bg-vault-950 border border-zinc-700 rounded px-2 py-1">
         <option value="">Audio/subs</option>
-        {% for audio in ['ESP', 'ENG', 'Multi', 'RAW'] %}
-        <option value="{{ audio }}" {% if item.preferred_audio_subs == audio %}selected{% endif %}>{{ audio }}</option>
+        {% for audio, label in [('LAT', 'LAT · Latino'), ('ESP', 'ESP · Castellano'), ('ENG', 'ENG · Inglés'), ('Multi', 'Multi'), ('RAW', 'RAW')] %}
+        <option value="{{ audio }}" {% if item.preferred_audio_subs == audio %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
       <input name="allowed_groups" value="{{ item.allowed_groups|join(', ') }}" placeholder="Grupos permitidos" class="col-span-2 bg-vault-950 border border-zinc-700 rounded px-2 py-1">

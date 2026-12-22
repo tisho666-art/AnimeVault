@@ -4,7 +4,8 @@
 <section class="space-y-6">
   <div>
     <h1 class="text-2xl font-semibold">Buscador</h1>
-    <p class="text-zinc-400 text-sm mt-1">Metadatos de AniList o MAL, filtros de indexers y descarga en un clic.</p>
+    <p class="text-zinc-400 text-sm mt-1">Metadatos de AniList, MAL, AniDB o TMDB, filtros de indexers y descarga en un clic. Por defecto se prioriza el español latino.</p>
+    {% if provider_notice %}<p class="text-sm text-amber-300 mt-2">{{ provider_notice }}</p>{% endif %}
   </div>
 
   <div class="grid lg:grid-cols-2 gap-6">
@@ -18,6 +19,8 @@
           <select name="provider" class="bg-vault-950 border border-zinc-700 rounded-lg px-2">
             <option value="anilist" {% if provider == 'anilist' %}selected{% endif %}>AniList</option>
             <option value="mal" {% if provider == 'mal' %}selected{% endif %}>MAL</option>
+            <option value="anidb" {% if provider == 'anidb' %}selected{% endif %}>AniDB</option>
+            <option value="tmdb" {% if provider == 'tmdb' %}selected{% endif %}>TMDB</option>
           </select>
         </div>
         <div id="sugerencias" class="relative"></div>
@@ -39,11 +42,12 @@
           <option>2160p</option>
         </select>
         <select name="audio_subs" class="bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2">
-          <option value="">Audio / subtítulos</option>
-          <option>ESP</option>
-          <option>ENG</option>
-          <option>Multi</option>
-          <option>RAW</option>
+          <option value="">Audio / subtítulos (prioriza latino)</option>
+          <option value="LAT">LAT · Español latino</option>
+          <option value="ESP">ESP · Castellano / SUB ESP</option>
+          <option value="ENG">ENG · Inglés</option>
+          <option value="Multi">Multi</option>
+          <option value="RAW">RAW</option>
         </select>
         <select name="sort_by" class="bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2">
           <option value="seeders">Orden: seeders</option>

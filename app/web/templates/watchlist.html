@@ -5,7 +5,8 @@
   <div class="flex flex-wrap items-end justify-between gap-3">
     <div>
       <h1 class="text-2xl font-semibold">Watchlist</h1>
-      <p class="text-zinc-400 text-sm mt-1">Series monitorizadas, progreso de episodios y registros de coincidencias.</p>
+      <p class="text-zinc-400 text-sm mt-1">Series monitorizadas, progreso de episodios y registros de coincidencias. Las series nuevas prefieren español latino; el inglés queda por debajo y se puede cambiar en cada serie.</p>
+    {% if provider_notice %}<p class="text-sm text-amber-300 mt-2">{{ provider_notice }}</p>{% endif %}
     </div>
     <button class="bg-violet-600 hover:bg-violet-500 rounded-lg px-4 py-2 text-sm"
             hx-post="/ui/watchlist/scan" hx-target="#watchlist-panel" hx-swap="innerHTML" hx-indicator="#watch-spin">Buscar ahora</button>
@@ -14,8 +15,10 @@
 
   <form hx-post="/ui/watchlist/import-list" hx-target="#watchlist-panel" hx-indicator="#watch-spin" class="bg-vault-900 border border-zinc-800 rounded-2xl p-4 grid sm:grid-cols-4 gap-3">
     <select name="source" class="bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2">
-      <option value="anilist">AniList</option>
-      <option value="mal">MAL</option>
+      <option value="anilist" {% if metadata_provider == 'anilist' %}selected{% endif %}>AniList</option>
+      <option value="mal" {% if metadata_provider == 'mal' %}selected{% endif %}>MAL</option>
+      <option value="anidb" {% if metadata_provider == 'anidb' %}selected{% endif %}>AniDB (usa AniList/MAL)</option>
+      <option value="tmdb" {% if metadata_provider == 'tmdb' %}selected{% endif %}>TMDB (usa AniList/MAL)</option>
     </select>
     <select name="list_status" class="bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2">
       <option value="currently_watching">Viendo ahora</option>

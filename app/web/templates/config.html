@@ -4,39 +4,70 @@
 <section class="space-y-8">
   <div>
     <h1 class="text-2xl font-semibold">Configuración y Logs</h1>
-    <p class="text-zinc-400 text-sm mt-1">Indexers, clientes, plantilla de renombrado y pruebas de conexión. UI en http://192.168.1.7:8765</p>
+    <p class="text-zinc-400 text-sm mt-1">Indexers públicos, semi-privados y privados, clientes, metadatos y pruebas de conexión. UI en http://192.168.1.7:8765</p>
   </div>
 
   <div class="bg-vault-900 border border-zinc-800 rounded-2xl p-4 space-y-4">
     <h2 class="font-medium">Indexers</h2>
+    <p class="text-xs text-zinc-500">Público: RSS o Torznab sin credenciales. Semi-privado y privado guardan API key, passkey, usuario, contraseña o cookie solo en la base local. Torznab cubre Jackett, Prowlarr y trackers privados con esa API. Las credenciales no se muestran ni se escriben en los logs.</p>
     {% for indexer in indexers %}
     <form hx-post="/ui/config/indexers/{{ indexer.id }}" hx-target="#idx-{{ indexer.id }}" class="border border-zinc-800 rounded-xl p-3 grid md:grid-cols-6 gap-2 text-sm">
-      <div class="md:col-span-2">
-        <div class="font-medium">{{ indexer.name }}</div>
-        <div class="text-xs text-zinc-500">{{ indexer.indexer_type }}</div>
-      </div>
-      <input name="base_url" value="{{ indexer.base_url }}" class="md:col-span-2 bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1">
-      <input name="priority" value="{{ indexer.priority }}" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1">
-      <input name="api_key" value="{{ '********' if indexer.api_key else '' }}" placeholder="API key" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1">
+      <input name="name" value="{{ indexer.name }}" class="md:col-span-2 bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" {% if indexer.builtin %}readonly{% endif %}>
+      <select name="indexer_type" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" {% if indexer.builtin %}disabled{% endif %}>
+        {% for kind, label in [('nyaa', 'Nyaa'), ('animetosho', 'AnimeTosho'), ('rss', 'RSS'), ('torznab', 'Torznab')] %}
+        <option value="{{ kind }}" {% if indexer.indexer_type == kind %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      {% if indexer.builtin %}<input type="hidden" name="indexer_type" value="{{ indexer.indexer_type }}">{% endif %}
+      <select name="privacy" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1">
+        <option value="public" {% if indexer.privacy == 'public' %}selected{% endif %}>Público</option>
+        <option value="semi_private" {% if indexer.privacy == 'semi_private' %}selected{% endif %}>Semi-privado</option>
+        <option value="private" {% if indexer.privacy == 'private' %}selected{% endif %}>Privado</option>
+      </select>
+      <input name="priority" value="{{ indexer.priority }}" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" title="Prioridad">
+      <input name="base_url" value="{{ indexer.base_url }}" class="md:col-span-3 bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" placeholder="URL">
+      <input name="api_key" value="{{ indexer.api_key }}" placeholder="API key" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="off">
+      <input name="passkey" value="{{ indexer.passkey }}" placeholder="Passkey" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="off">
+      <input name="username" value="{{ indexer.username }}" placeholder="Usuario" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="off">
+      <input type="password" name="password" value="{{ indexer.password }}" placeholder="Contraseña" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="new-password">
+      <input name="cookie" value="{{ indexer.cookie }}" placeholder="Cookie" class="md:col-span-2 bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="off">
       <label class="flex items-center gap-2"><input type="checkbox" name="enabled" {% if indexer.enabled %}checked{% endif %}> Activo</label>
       <label class="flex items-center gap-2"><input type="checkbox" name="use_flaresolverr" {% if indexer.use_flaresolverr %}checked{% endif %}> Usar FlareSolverr</label>
       <label class="flex items-center gap-2 md:col-span-2"><input type="checkbox" name="cloudflare_fallback" {% if indexer.cloudflare_fallback %}checked{% endif %}> Reintento Cloudflare</label>
       <input name="extra_params" value="{{ indexer.extra_params or '' }}" placeholder="Parámetros extra JSON" class="md:col-span-2 bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1">
+      <input name="categories" value="{{ indexer.categories or '' }}" placeholder="Categorías Torznab" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1">
       <button class="bg-zinc-800 hover:bg-zinc-700 rounded-lg px-3 py-1">Guardar</button>
-      <div id="idx-{{ indexer.id }}" class="md:col-span-6"></div>
-      {% if indexer.last_error %}<p class="md:col-span-6 text-xs text-rose-400">{{ indexer.last_error }}</p>{% endif %}
+      <button type="button" class="bg-zinc-800 hover:bg-zinc-700 rounded-lg px-3 py-1"
+              hx-post="/ui/config/indexers/{{ indexer.id }}/test" hx-target="#idx-test-{{ indexer.id }}">Probar conexión</button>
+      {% if not indexer.builtin %}
+      <button type="button" class="bg-rose-900/50 rounded-lg px-3 py-1"
+              hx-post="/ui/config/indexers/{{ indexer.id }}/delete" hx-confirm="¿Eliminar este indexer?">Eliminar</button>
+      {% endif %}
+      <div id="idx-{{ indexer.id }}" class="md:col-span-3"></div>
+      <div id="idx-test-{{ indexer.id }}" class="md:col-span-3"></div>
+      {% if indexer.last_error %}<p class="md:col-span-6 text-xs text-rose-400">{{ indexer.last_error|friendly }}</p>{% endif %}
     </form>
     {% endfor %}
-    <form hx-post="/ui/config/indexers" hx-target="#new-indexer" class="grid md:grid-cols-5 gap-2 text-sm">
+    <form hx-post="/ui/config/indexers" hx-target="#new-indexer" class="grid md:grid-cols-4 gap-2 text-sm">
       <input name="name" placeholder="Nombre" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" required>
       <select name="indexer_type" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1">
         <option value="rss">RSS</option>
-        <option value="torznab">Torznab</option>
+        <option value="torznab">Torznab (Jackett / Prowlarr / tracker)</option>
+      </select>
+      <select name="privacy" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1">
+        <option value="public">Público</option>
+        <option value="semi_private">Semi-privado</option>
+        <option value="private">Privado</option>
       </select>
       <input name="base_url" placeholder="URL" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" required>
-      <input name="api_key" placeholder="API key" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1">
-      <button class="bg-violet-600 hover:bg-violet-500 rounded-lg px-3 py-1">Añadir RSS/Torznab</button>
-      <div id="new-indexer" class="md:col-span-5"></div>
+      <input name="api_key" placeholder="API key" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="off">
+      <input name="passkey" placeholder="Passkey" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="off">
+      <input name="username" placeholder="Usuario" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="off">
+      <input type="password" name="password" placeholder="Contraseña" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="new-password">
+      <input name="cookie" placeholder="Cookie" class="md:col-span-2 bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="off">
+      <input name="priority" value="80" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1">
+      <button class="bg-violet-600 hover:bg-violet-500 rounded-lg px-3 py-1">Añadir indexer</button>
+      <div id="new-indexer" class="md:col-span-4"></div>
     </form>
   </div>
 
@@ -136,11 +167,26 @@
     </div>
 
     <div class="bg-vault-900 border border-zinc-800 rounded-2xl p-4 grid md:grid-cols-2 gap-3">
-      <h2 class="md:col-span-2 font-medium">AniList / MAL</h2>
+      <h2 class="md:col-span-2 font-medium">Metadatos</h2>
+      <p class="md:col-span-2 text-xs text-zinc-500">La búsqueda, las carátulas y la importación usan el proveedor elegido. Si falta una clave, AnimeVault avisa y usa AniList. TMDB y AniDB se consultan solo por API oficial.</p>
+      {% if provider_notice %}<p class="md:col-span-2 text-sm text-amber-300">{{ provider_notice }}</p>{% endif %}
+      {% if not tmdb_configured %}<p class="md:col-span-2 text-sm text-amber-300">TMDB no se puede usar todavía: falta la API key. El campo queda vacío hasta que la pegues aquí o en TMDB_API_KEY.</p>{% endif %}
+      {% if not anidb_configured %}<p class="md:col-span-2 text-sm text-amber-300">AniDB no se puede usar todavía: falta el cliente registrado (ANIDB_CLIENT). Sin ese dato no hay fichas ni carátulas de AniDB.</p>{% endif %}
       <label class="text-sm">Proveedor
         <select name="metadata_provider" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2">
           <option value="anilist" {% if settings.metadata_provider == 'anilist' %}selected{% endif %}>AniList</option>
           <option value="mal" {% if settings.metadata_provider == 'mal' %}selected{% endif %}>MAL</option>
+          <option value="anidb" {% if settings.metadata_provider == 'anidb' %}selected{% endif %}>AniDB</option>
+          <option value="tmdb" {% if settings.metadata_provider == 'tmdb' %}selected{% endif %}>TMDB</option>
+        </select>
+      </label>
+      <label class="text-sm">Idioma por defecto
+        <select name="preferred_audio_subs" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2">
+          <option value="LAT" {% if settings.preferred_audio_subs == 'LAT' %}selected{% endif %}>Latino / español latino</option>
+          <option value="ESP" {% if settings.preferred_audio_subs == 'ESP' %}selected{% endif %}>Español / castellano</option>
+          <option value="ENG" {% if settings.preferred_audio_subs == 'ENG' %}selected{% endif %}>Inglés</option>
+          <option value="Multi" {% if settings.preferred_audio_subs == 'Multi' %}selected{% endif %}>Multi</option>
+          <option value="RAW" {% if settings.preferred_audio_subs == 'RAW' %}selected{% endif %}>RAW</option>
         </select>
       </label>
       <label class="text-sm">Modo MAL
@@ -150,6 +196,9 @@
         </select>
       </label>
       <label class="text-sm">MAL Client ID<input name="mal_client_id" value="{{ settings.mal_client_id }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">TMDB API key<input type="password" name="tmdb_api_key" value="{{ settings.tmdb_api_key }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2" autocomplete="new-password"></label>
+      <label class="text-sm">AniDB cliente<input name="anidb_client" value="{{ settings.anidb_client }}" placeholder="nombre registrado" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">AniDB versión de cliente<input name="anidb_clientver" value="{{ settings.anidb_clientver }}" placeholder="1" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
       <label class="text-sm">Usuario AniList<input name="anilist_username" value="{{ settings.anilist_username }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
       <label class="text-sm">Usuario MAL<input name="mal_username" value="{{ settings.mal_username }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
       <label class="text-sm">Intervalo watchlist (s)<input name="watchlist_scan_interval_seconds" value="{{ settings.watchlist_scan_interval_seconds }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>

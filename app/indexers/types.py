@@ -11,6 +11,7 @@ class SearchQuery:
     resolution: str = ""
     audio_subs: str = ""
     sort_by: str = "seeders"
+    language_preference: str = "LAT"
 
     def as_text(self) -> str:
         parts = [self.title.strip(), self.group.strip(), self.resolution.strip()]

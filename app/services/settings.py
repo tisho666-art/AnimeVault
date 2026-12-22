@@ -41,8 +41,12 @@ DEFAULTS: dict[str, str] = {
     "metadata_provider": "anilist",
     "mal_api_mode": "jikan",
     "mal_client_id": "",
+    "tmdb_api_key": "",
+    "anidb_client": "",
+    "anidb_clientver": "",
     "anilist_username": "",
     "mal_username": "",
+    "preferred_audio_subs": "LAT",
     "watchlist_scan_interval_seconds": "900",
     "download_poll_interval_seconds": "30",
     "scheduler_enabled": "true",
@@ -68,6 +72,9 @@ ENV_KEYS = {
     "plex_token": "plex_token",
     "plex_library_section_id": "plex_library_section_id",
     "mal_client_id": "mal_client_id",
+    "tmdb_api_key": "tmdb_api_key",
+    "anidb_client": "anidb_client",
+    "anidb_clientver": "anidb_clientver",
 }
 
 SECRET_KEYS = {
@@ -75,6 +82,7 @@ SECRET_KEYS = {
     "telegram_bot_token",
     "jellyfin_api_key",
     "plex_token",
+    "tmdb_api_key",
 }
 
 
@@ -101,6 +109,9 @@ def _env_values(env: Settings) -> dict[str, str]:
         "plex_library_section_id": env.plex_library_section_id,
         "mal_client_id": env.mal_client_id,
         "mal_api_mode": "mal_v2" if env.mal_client_id.strip() else "jikan",
+        "tmdb_api_key": env.tmdb_api_key,
+        "anidb_client": env.anidb_client,
+        "anidb_clientver": env.anidb_clientver,
     }
 
 
@@ -152,6 +163,7 @@ class SettingsService:
                     base_url=base_url or "https://example.invalid/rss",
                     use_flaresolverr=0,
                     cloudflare_fallback=1,
+                    privacy="public",
                     created_at=now,
                     updated_at=now,
                 )

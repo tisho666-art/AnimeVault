@@ -6,6 +6,8 @@ import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from app.library.language import detect_audio_subs
+
 INVALID_PATH_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 GROUP_RE = re.compile(r"^\[(?P<group>[^\]]+)\]\s*")
 SEASON_EP_RE = re.compile(
@@ -23,13 +25,6 @@ BATCH_RE = re.compile(
 )
 RESOLUTION_RE = re.compile(r"(2160p|1080p|720p|480p|4k)", re.IGNORECASE)
 YEAR_RE = re.compile(r"\((19|20)\d{2}\)")
-
-AUDIO_PATTERNS = (
-    ("ESP", re.compile(r"\b(esp|spanish|español|espanol|castellano|latino)\b", re.IGNORECASE)),
-    ("ENG", re.compile(r"\b(eng|english|ingles|inglés)\b", re.IGNORECASE)),
-    ("Multi", re.compile(r"\b(multi|dual[\s-]?audio|multiple)\b", re.IGNORECASE)),
-    ("RAW", re.compile(r"\b(raw|japanese|jap)\b", re.IGNORECASE)),
-)
 
 
 @dataclass
@@ -71,18 +66,6 @@ def detect_resolution(text: str) -> str | None:
     return value
 
 
-def detect_audio_subs(text: str) -> str | None:
-    found: list[str] = []
-    for label, pattern in AUDIO_PATTERNS:
-        if pattern.search(text):
-            found.append(label)
-    if "ESP" in found and "ENG" in found:
-        return "Multi"
-    if found:
-        return found[0]
-    if re.search(r"\b(sub|subs|subtitled)\b", text, re.IGNORECASE):
-        return "ENG"
-    return None
 
 
 def _parse_with_anitopy(filename: str) -> ParsedRelease | None:

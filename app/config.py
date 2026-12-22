@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     plex_library_section_id: str = Field(default="", alias="PLEX_LIBRARY_SECTION_ID")
 
     mal_client_id: str = Field(default="", alias="MAL_CLIENT_ID")
+    tmdb_api_key: str = Field(default="", alias="TMDB_API_KEY")
+    anidb_client: str = Field(default="", alias="ANIDB_CLIENT")
+    anidb_clientver: str = Field(default="", alias="ANIDB_CLIENTVER")
 
     @field_validator(
         "telegram_enabled",
@@ -81,6 +84,9 @@ class Settings(BaseSettings):
         "plex_library_section_id",
         "database_url",
         "mal_client_id",
+        "tmdb_api_key",
+        "anidb_client",
+        "anidb_clientver",
         mode="before",
     )
     @classmethod

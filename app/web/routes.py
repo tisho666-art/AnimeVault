@@ -11,7 +11,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app.config import get_env_settings
-from app.db.models import Anime, DownloadJob, Indexer, LibraryItem, ModuleLog, TelegramNotificationSettings
+from app.db.models import Anime, DownloadJob, LibraryItem, ModuleLog, TelegramNotificationSettings
 from app.db.session import session_scope
 from app.downloaders.qbittorrent import QBittorrentClient, QBittorrentError
 from app.indexers.http import HttpClient
@@ -19,10 +19,13 @@ from app.indexers.search import search_indexers
 from app.indexers.types import SearchQuery
 from app.media_servers.jellyfin import JellyfinClient, JellyfinError
 from app.media_servers.plex import PlexClient, PlexError
-from app.metadata.service import MetadataService
+from app.indexers.credentials import IndexerConfigError
+from app.indexers.secrets import friendly_network_error
+from app.metadata.service import MetadataService, provider_notice
 from app.notify.telegram import telegram_service
 from app.scheduler.watchlist import scan_watchlist
 from app.services.downloads import DownloadService
+from app.services.indexers import IndexerService
 from app.services.settings import SECRET_KEYS, SettingsService
 from app.services.status import test_flaresolverr
 from app.services.watchlist import WatchlistService, rules_from_form
@@ -59,13 +62,10 @@ MODULES = [
 
 def _friendly_error(exc: Exception | str) -> str:
     text = str(exc)
+    mapped = friendly_network_error(text)
+    if mapped != text:
+        return mapped
     lowered = text.lower()
-    if "cannot connect" in lowered or "connect call failed" in lowered or "connection refused" in lowered:
-        return "No se pudo conectar. Comprueba que el servicio esté en marcha."
-    if "timed out" in lowered or "timeout" in lowered:
-        return "Tiempo de espera agotado al contactar el servicio."
-    if "ssl" in lowered:
-        return "Error de red o TLS al contactar el servicio."
     if "anilist http 404" in lowered or "user not found" in lowered:
         return "Usuario o lista no encontrada en AniList."
     if "mal http 404" in lowered:
@@ -150,6 +150,8 @@ def buscador(request: Request) -> HTMLResponse:
             "buscador.html",
             nav="buscar",
             provider=settings.get("metadata_provider") or "anilist",
+            provider_notice=provider_notice(settings),
+            preferred_audio=settings.get("preferred_audio_subs") or "LAT",
         )
     finally:
         session.close()
@@ -163,12 +165,13 @@ async def sugerencias(request: Request, title: str = "", provider: str = "") -> 
     session = session_scope()
     try:
         settings = SettingsService(session)
-        results = await MetadataService(session, _http(request), settings).search(title, provider or None)
+        service = MetadataService(session, _http(request), settings)
+        results = await service.search(title, provider or None)
         session.commit()
         return _render(
             request,
             "partials/sugerencias.html",
-            {"request": request, "results": results[:8]},
+            {"request": request, "results": results[:8], "notice": service.last_notice},
         )
     except Exception as exc:
         session.rollback()
@@ -197,12 +200,13 @@ async def metadata_lookup(
     session = session_scope()
     try:
         settings = SettingsService(session)
-        results = await MetadataService(session, _http(request), settings).search(title, provider)
+        service = MetadataService(session, _http(request), settings)
+        results = await service.search(title, provider)
         session.commit()
         return _render(
             request,
             "partials/metadata.html",
-            {"request": request, "results": results, "query": title},
+            {"request": request, "results": results, "query": title, "notice": service.last_notice},
         )
     except Exception as exc:
         session.rollback()
@@ -302,7 +306,8 @@ async def descargar_release(
 async def ui_add_watchlist(request: Request, anime_id: int = Form(...)) -> HTMLResponse:
     session = session_scope()
     try:
-        item = WatchlistService(session).add(anime_id)
+        preferred = SettingsService(session).get("preferred_audio_subs") or "LAT"
+        item = WatchlistService(session).add(anime_id, preferred_audio_subs=preferred)
         anime = session.get(Anime, anime_id)
         if anime is not None:
             await MetadataService(session, _http(request), SettingsService(session)).cache_images(anime)
@@ -409,6 +414,8 @@ async def watchlist_page(request: Request) -> HTMLResponse:
             items=items,
             anilist_username=settings.get("anilist_username"),
             mal_username=settings.get("mal_username"),
+            metadata_provider=settings.get("metadata_provider") or "anilist",
+            provider_notice=provider_notice(settings),
         )
     except Exception:
         session.rollback()
@@ -478,6 +485,8 @@ async def ui_import_list(
         session.commit()
         items = WatchlistService(session).list_items(include_logs=True)
         notice = f"Importadas {result.get('imported', 0)}, omitidas {result.get('skipped', 0)}."
+        if result.get("notice"):
+            notice = f"{result['notice']} {notice}"
         return _render(
             request,
             "partials/watchlist.html",
@@ -574,8 +583,9 @@ async def ui_scan_item(item_id: int, request: Request) -> HTMLResponse:
 def config_page(request: Request, module: str = "") -> HTMLResponse:
     session = session_scope()
     try:
+        settings_service = SettingsService(session)
         settings = _settings_for_form(session)
-        indexers = session.query(Indexer).order_by(Indexer.priority.asc()).all()
+        indexers = IndexerService(session).list_public()
         notify = session.get(TelegramNotificationSettings, 1)
         logs_query = session.query(ModuleLog).order_by(ModuleLog.id.desc())
         if module:
@@ -591,6 +601,9 @@ def config_page(request: Request, module: str = "") -> HTMLResponse:
             logs=logs,
             modules=MODULES,
             selected_module=module,
+            provider_notice=provider_notice(settings_service),
+            tmdb_configured=bool((settings_service.get("tmdb_api_key") or settings_service.env.tmdb_api_key or "").strip()),
+            anidb_configured=bool((settings_service.get("anidb_client") or settings_service.env.anidb_client or "").strip()),
         )
     finally:
         session.close()
@@ -619,29 +632,37 @@ async def ui_save_settings(request: Request) -> HTMLResponse:
         session.close()
 
 
+def _indexer_form(form: Any) -> dict[str, Any]:
+    return {
+        "name": form.get("name"),
+        "indexer_type": form.get("indexer_type"),
+        "base_url": form.get("base_url"),
+        "priority": form.get("priority"),
+        "privacy": form.get("privacy") or "public",
+        "enabled": bool(form.get("enabled")),
+        "use_flaresolverr": bool(form.get("use_flaresolverr")),
+        "cloudflare_fallback": bool(form.get("cloudflare_fallback")),
+        "api_key": form.get("api_key"),
+        "username": form.get("username"),
+        "password": form.get("password"),
+        "passkey": form.get("passkey"),
+        "cookie": form.get("cookie"),
+        "extra_params": form.get("extra_params"),
+        "categories": form.get("categories"),
+    }
+
+
 @router.post("/ui/config/indexers/{indexer_id}", response_class=HTMLResponse)
 async def ui_save_indexer(indexer_id: int, request: Request) -> HTMLResponse:
     form = await request.form()
     session = session_scope()
     try:
-        row = session.get(Indexer, indexer_id)
-        if row is None:
-            raise HTTPException(404, "Indexer no encontrado")
-        row.enabled = 1 if form.get("enabled") else 0
-        row.use_flaresolverr = 1 if form.get("use_flaresolverr") else 0
-        row.cloudflare_fallback = 1 if form.get("cloudflare_fallback") else 0
-        if form.get("base_url") is not None:
-            row.base_url = str(form.get("base_url") or "")
-        if form.get("priority"):
-            row.priority = int(str(form.get("priority")))
-        api_key = str(form.get("api_key") or "")
-        if api_key and api_key != "********":
-            row.api_key = api_key
-        if form.get("extra_params") is not None:
-            row.extra_params = str(form.get("extra_params") or "") or None
-        row.updated_at = utcnow_iso()
+        IndexerService(session).update(indexer_id, _indexer_form(form))
         session.commit()
         return HTMLResponse('<p class="text-emerald-400 text-sm">Indexer actualizado.</p>')
+    except IndexerConfigError as exc:
+        session.rollback()
+        return HTMLResponse(f'<p class="text-rose-400 text-sm">{exc}</p>')
     except Exception as exc:
         session.rollback()
         return HTMLResponse(f'<p class="text-rose-400 text-sm">{exc}</p>')
@@ -650,35 +671,62 @@ async def ui_save_indexer(indexer_id: int, request: Request) -> HTMLResponse:
 
 
 @router.post("/ui/config/indexers", response_class=HTMLResponse)
-async def ui_create_indexer(
-    request: Request,
-    name: str = Form(...),
-    indexer_type: str = Form(...),
-    base_url: str = Form(...),
-    api_key: str = Form(""),
-) -> HTMLResponse:
+async def ui_create_indexer(request: Request) -> HTMLResponse:
+    form = await request.form()
     session = session_scope()
     try:
-        now = utcnow_iso()
-        session.add(
-            Indexer(
-                name=name.strip(),
-                indexer_type=indexer_type.strip().lower(),
-                enabled=1,
-                priority=80,
-                base_url=base_url.strip(),
-                api_key=api_key or None,
-                use_flaresolverr=0,
-                cloudflare_fallback=1,
-                created_at=now,
-                updated_at=now,
-            )
-        )
+        values = _indexer_form(form)
+        values["enabled"] = True
+        IndexerService(session).create(values)
         session.commit()
-        return HTMLResponse('<p class="text-emerald-400 text-sm">Indexer creado. Recarga la página para verlo.</p>')
+        response = HTMLResponse('<p class="text-emerald-400 text-sm">Indexer creado.</p>')
+        response.headers["HX-Refresh"] = "true"
+        return response
+    except IndexerConfigError as exc:
+        session.rollback()
+        return HTMLResponse(f'<p class="text-rose-400 text-sm">{exc}</p>')
     except Exception as exc:
         session.rollback()
         return HTMLResponse(f'<p class="text-rose-400 text-sm">{exc}</p>')
+    finally:
+        session.close()
+
+
+@router.post("/ui/config/indexers/{indexer_id}/delete", response_class=HTMLResponse)
+def ui_delete_indexer(indexer_id: int) -> HTMLResponse:
+    session = session_scope()
+    try:
+        IndexerService(session).delete(indexer_id)
+        session.commit()
+        response = HTMLResponse('<p class="text-emerald-400 text-sm">Indexer eliminado.</p>')
+        response.headers["HX-Refresh"] = "true"
+        return response
+    except IndexerConfigError as exc:
+        session.rollback()
+        return HTMLResponse(f'<p class="text-rose-400 text-sm">{exc}</p>')
+    finally:
+        session.close()
+
+
+@router.post("/ui/config/indexers/{indexer_id}/test", response_class=HTMLResponse)
+async def ui_test_indexer(indexer_id: int, request: Request) -> HTMLResponse:
+    session = session_scope()
+    try:
+        settings = SettingsService(session)
+        http = HttpClient(_http(request), session, settings)
+        result = await IndexerService(session).test_connection(indexer_id, http)
+        session.commit()
+        if result.get("ok"):
+            return HTMLResponse('<span class="text-emerald-400 text-sm">Conexión correcta.</span>')
+        return HTMLResponse(
+            f'<span class="text-rose-400 text-sm">{_friendly_error(result.get("error") or "Error")}</span>'
+        )
+    except IndexerConfigError as exc:
+        session.rollback()
+        return HTMLResponse(f'<span class="text-rose-400 text-sm">{exc}</span>')
+    except Exception as exc:
+        session.rollback()
+        return HTMLResponse(f'<span class="text-rose-400 text-sm">{_friendly_error(exc)}</span>')
     finally:
         session.close()
 

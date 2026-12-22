@@ -14,6 +14,7 @@ from app.indexers.http import HttpClient
 from app.indexers.search import search_indexers
 from app.indexers.types import SearchQuery
 from app.library.importer import ImportError_, import_video, iter_video_files
+from app.library.language import language_score
 from app.library.parser import parse_release_name
 from app.media_servers.debounce import LibraryRefreshService
 from app.notify import telegram as telegram_notify
@@ -52,13 +53,15 @@ def pick_best_release(candidates: list[dict[str, Any]], rules: SeriesRules) -> d
     if not candidates:
         return None
     preferred = (rules.preferred_resolution or "").lower()
+    audio_pref = rules.preferred_audio_subs or "LAT"
 
-    def score(item: dict[str, Any]) -> tuple[int, int, int]:
+    def score(item: dict[str, Any]) -> tuple[int, int, int, int]:
         resolution = str(item.get("resolution") or "").lower()
         preferred_hit = 1 if preferred and resolution == preferred else 0
+        lang = language_score(item.get("audio_subs") or parse_release_name(item.get("title") or "").audio_subs, audio_pref)
         seeders = int(item.get("seeders") or 0)
         batch_penalty = 0 if not parse_release_name(item.get("title") or "").is_batch else -1
-        return (preferred_hit, seeders, batch_penalty)
+        return (lang, preferred_hit, seeders, batch_penalty)
 
     return sorted(candidates, key=score, reverse=True)[0]
 
@@ -117,8 +120,9 @@ async def scan_watchlist(
                 SearchQuery(
                     title=title,
                     resolution=rules.preferred_resolution or "",
-                    audio_subs=rules.preferred_audio_subs or "",
+                    audio_subs="",
                     sort_by="seeders",
+                    language_preference=rules.preferred_audio_subs or "LAT",
                 ),
                 use_cache=False,
             )
