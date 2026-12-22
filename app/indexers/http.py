@@ -12,8 +12,9 @@ from typing import Any, Mapping
 import aiohttp
 from sqlalchemy.orm import Session
 
-from app.db.models import IndexerRequestLog, SearchCache
+from app.db.models import Indexer, IndexerRequestLog, SearchCache
 from app.indexers.flaresolverr import decide_flaresolverr_route, detect_cloudflare
+from app.indexers.secrets import indexer_secrets, redact_text, redact_url
 from app.services.settings import SettingsService
 from app.timeutil import iso_after, parse_iso, utcnow, utcnow_iso
 
@@ -74,10 +75,15 @@ class HttpClient:
         success: bool,
         error: str | None,
     ) -> None:
+        secrets: list[str] = []
+        if indexer_id is not None:
+            record = self.db.get(Indexer, indexer_id)
+            if record is not None:
+                secrets = indexer_secrets(record)
         self.db.add(
             IndexerRequestLog(
                 indexer_id=indexer_id,
-                request_url=url,
+                request_url=redact_url(url),
                 query=query,
                 attempt=attempt,
                 used_flaresolverr=1 if used_flaresolverr else 0,
@@ -85,7 +91,7 @@ class HttpClient:
                 cloudflare_detected=1 if cloudflare else 0,
                 duration_ms=duration_ms,
                 success=1 if success else 0,
-                error_message=error,
+                error_message=redact_text(error, secrets) if error else None,
                 created_at=utcnow_iso(),
             )
         )
@@ -95,6 +101,7 @@ class HttpClient:
         self,
         url: str,
         headers: Mapping[str, str] | None = None,
+        auth: aiohttp.BasicAuth | None = None,
     ) -> HttpResponse:
         started = time.monotonic()
         request_headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
@@ -105,6 +112,7 @@ class HttpClient:
             headers=request_headers,
             timeout=self._timeouts(False),
             allow_redirects=True,
+            auth=auth,
         ) as resp:
             body = await resp.text(errors="replace")
             duration = int((time.monotonic() - started) * 1000)
@@ -180,6 +188,7 @@ class HttpClient:
         cloudflare_fallback: bool = True,
         retries: int = 3,
         headers: Mapping[str, str] | None = None,
+        auth: aiohttp.BasicAuth | None = None,
     ) -> HttpResponse:
         last_error: Exception | None = None
         flaresolverr_url = self.settings.get("flaresolverr_url")
@@ -210,7 +219,7 @@ class HttpClient:
                         return response
                     last_error = HttpClientError(f"HTTP {response.status}", response)
                 else:
-                    response = await self._direct(url, headers=headers)
+                    response = await self._direct(url, headers=headers, auth=auth)
                     decision = decide_flaresolverr_route(
                         use_flaresolverr=False,
                         cloudflare_fallback=cloudflare_fallback,
@@ -282,7 +291,13 @@ class HttpClient:
                 )
             if attempt < retries:
                 await asyncio.sleep(min(2 ** (attempt - 1), 8))
-        raise HttpClientError(str(last_error) if last_error else "petición fallida")
+        secrets: list[str] = []
+        if indexer_id is not None:
+            record = self.db.get(Indexer, indexer_id)
+            if record is not None:
+                secrets = indexer_secrets(record)
+        message = redact_text(str(last_error) if last_error else "petición fallida", secrets)
+        raise HttpClientError(message)
 
     def cache_get(self, cache_key: str) -> Any | None:
         now = time.time()

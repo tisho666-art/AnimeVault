@@ -1,4 +1,4 @@
-# AnimeVault — imagen de ejecución (Fase 2: backend).
+# AnimeVault — imagen de ejecución (Fase 3: scheduler e interfaz web).
 # Base exigida: python:3.12-slim
 #
 # Contrato público de entorno (mismos nombres en Compose y en la UI):

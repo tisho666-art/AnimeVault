@@ -16,6 +16,8 @@ from app.indexers.http import HttpClient, make_cache_key
 from app.indexers.nyaa import NyaaIndexer
 from app.indexers.rss import RssIndexer
 from app.indexers.torznab import TorznabIndexer
+from app.library.language import language_score
+from app.services.settings import SettingsService
 from app.timeutil import iso_after, utcnow_iso
 
 INDEXER_TYPES: dict[str, type[BaseIndexer]] = {
@@ -124,6 +126,8 @@ async def search_indexers(
     if indexer_ids:
         wanted = set(indexer_ids)
         records = [row for row in records if row.id in wanted]
+    preference = query.language_preference or SettingsService(session).get("preferred_audio_subs") or "LAT"
+    query.language_preference = preference
     cache_key = make_cache_key(
         {
             "title": query.title,
@@ -131,6 +135,7 @@ async def search_indexers(
             "resolution": query.resolution,
             "audio_subs": query.audio_subs,
             "sort_by": query.sort_by,
+            "language_preference": preference,
             "indexers": [row.id for row in records],
         }
     )
@@ -170,15 +175,24 @@ async def search_indexers(
                 record.last_error = None
                 persist_releases(session, record.id, outcome.results)
         else:
-            errors.append({"indexer": outcome.indexer_name, "error": outcome.error})
+            from app.indexers.secrets import indexer_secrets, redact_text
+
+            safe_error = redact_text(outcome.error, indexer_secrets(record) if record is not None else [])
+            errors.append({"indexer": outcome.indexer_name, "error": safe_error})
             if record is not None:
-                record.last_error = outcome.error
+                record.last_error = safe_error
     session.flush()
 
     if query.sort_by == "date":
-        combined.sort(key=lambda item: item.published_at or "", reverse=True)
+        combined.sort(
+            key=lambda item: (language_score(item.audio_subs, preference), item.published_at or ""),
+            reverse=True,
+        )
     else:
-        combined.sort(key=lambda item: item.seeders or 0, reverse=True)
+        combined.sort(
+            key=lambda item: (language_score(item.audio_subs, preference), item.seeders or 0),
+            reverse=True,
+        )
 
     payload = {
         "query": query.__dict__,

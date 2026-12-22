@@ -86,6 +86,10 @@ services:
       PLEX_URL: "http://127.0.0.1:32400"
       PLEX_TOKEN: ""
       PLEX_LIBRARY_SECTION_ID: ""
+      MAL_CLIENT_ID: ""
+      TMDB_API_KEY: ""
+      ANIDB_CLIENT: ""
+      ANIDB_CLIENTVER: ""
     volumes:
       # Persistencia de la aplicación. Otras pilas de este NAS usan
       # /appdata/<app>/config; aquí se propone /appdata/animevault.

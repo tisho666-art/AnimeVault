@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
 from app.indexers.types import ReleaseResult, SearchQuery
+from app.library.language import detect_audio_subs, language_score
 from app.library.parser import parse_release_name
 
 SIZE_RE = re.compile(
@@ -77,7 +78,7 @@ def magnet_from_hash(info_hash: str, title: str) -> str:
 def enrich_release(result: ReleaseResult) -> ReleaseResult:
     parsed = parse_release_name(result.title)
     result.resolution = result.resolution or parsed.resolution
-    result.audio_subs = result.audio_subs or parsed.audio_subs
+    result.audio_subs = result.audio_subs or parsed.audio_subs or detect_audio_subs(result.title)
     result.release_group = result.release_group or parsed.release_group
     result.parsed = parsed.to_dict()
     if result.info_hash and not result.magnet_uri:
@@ -105,9 +106,21 @@ def apply_filters(results: list[ReleaseResult], query: SearchQuery) -> list[Rele
         if audio and (item.audio_subs or "").upper() != audio:
             continue
         filtered.append(item)
-    reverse = True
+    preference = query.language_preference or "LAT"
     if query.sort_by == "date":
-        filtered.sort(key=lambda item: item.published_at or "", reverse=reverse)
+        filtered.sort(
+            key=lambda item: (
+                language_score(item.audio_subs, preference),
+                item.published_at or "",
+            ),
+            reverse=True,
+        )
     else:
-        filtered.sort(key=lambda item: item.seeders or 0, reverse=reverse)
+        filtered.sort(
+            key=lambda item: (
+                language_score(item.audio_subs, preference),
+                item.seeders or 0,
+            ),
+            reverse=True,
+        )
     return filtered

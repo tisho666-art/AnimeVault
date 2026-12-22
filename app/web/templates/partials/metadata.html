@@ -1,0 +1,28 @@
+{% if notice %}<p class="text-amber-300 text-sm mb-2">{{ notice }}</p>{% endif %}
+{% if error %}
+<p class="text-rose-400 text-sm">{{ error }}</p>
+{% elif not results %}
+<p class="text-zinc-500 text-sm">Sin fichas para «{{ query }}».</p>
+{% else %}
+<div class="grid gap-3">
+  {% for item in results %}
+  <article class="flex gap-3 border border-zinc-800 rounded-xl p-2">
+    {% if item.cover_url %}
+    <img src="{{ item.cover_url }}" alt="" class="w-14 h-20 object-cover rounded-md bg-zinc-800">
+    {% endif %}
+    <div class="flex-1 min-w-0">
+      <div class="font-medium truncate">{{ item.title_official }}</div>
+      <div class="text-xs text-zinc-500">{{ item.season_year or '' }} · {{ item.format or '' }} · {{ item.status or '' }} · {{ item.episode_count or '?' }} eps</div>
+      <div class="mt-2 flex flex-wrap gap-2">
+        <button type="button" class="text-xs bg-zinc-800 hover:bg-zinc-700 rounded px-2 py-1"
+                onclick="document.querySelector('[name=title][placeholder=Título]').value='{{ (item.title_romaji or item.title_official or '')|replace("'", "\\'") }}'">Usar en búsqueda</button>
+        <form hx-post="/ui/watchlist/add" hx-swap="outerHTML">
+          <input type="hidden" name="anime_id" value="{{ item.id }}">
+          <button class="text-xs bg-violet-700 hover:bg-violet-600 rounded px-2 py-1">Añadir a watchlist</button>
+        </form>
+      </div>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}

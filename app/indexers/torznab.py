@@ -88,6 +88,7 @@ def build_torznab_url(
     api_key: str | None,
     extra_params: str | None,
     categories: str | None,
+    passkey: str | None = None,
 ) -> str:
     parsed = urlparse(base_url)
     params = dict(parse_qsl(parsed.query, keep_blank_values=True))
@@ -96,6 +97,8 @@ def build_torznab_url(
         params["q"] = query.as_text()
     if api_key:
         params["apikey"] = api_key
+    if passkey:
+        params.setdefault("passkey", passkey)
     if categories:
         try:
             loaded = json.loads(categories)
@@ -125,6 +128,7 @@ class TorznabIndexer(BaseIndexer):
             self.record.api_key,
             self.record.extra_params,
             self.record.categories,
+            getattr(self.record, "passkey", None),
         )
         response = await self.fetch(url, query=query.as_text())
         return self.finalize(parse_torznab(response.body, self.name), query)

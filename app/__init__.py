@@ -1,3 +1,3 @@
-"""AnimeVault — backend de la Fase 2."""
+"""AnimeVault — watchlist, scheduler e interfaz de la Fase 3."""
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

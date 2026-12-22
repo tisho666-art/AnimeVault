@@ -5,7 +5,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_env_settings
-from app.db.models import Indexer, PathMapping, Setting, TelegramNotificationSettings
+from app.db.models import Indexer, PathMapping, ScheduledJob, Setting, TelegramNotificationSettings
 from app.timeutil import utcnow_iso
 
 DEFAULTS: dict[str, str] = {
@@ -41,8 +41,15 @@ DEFAULTS: dict[str, str] = {
     "metadata_provider": "anilist",
     "mal_api_mode": "jikan",
     "mal_client_id": "",
+    "tmdb_api_key": "",
+    "anidb_client": "",
+    "anidb_clientver": "",
     "anilist_username": "",
     "mal_username": "",
+    "preferred_audio_subs": "LAT",
+    "watchlist_scan_interval_seconds": "900",
+    "download_poll_interval_seconds": "30",
+    "scheduler_enabled": "true",
 }
 
 ENV_KEYS = {
@@ -65,6 +72,9 @@ ENV_KEYS = {
     "plex_token": "plex_token",
     "plex_library_section_id": "plex_library_section_id",
     "mal_client_id": "mal_client_id",
+    "tmdb_api_key": "tmdb_api_key",
+    "anidb_client": "anidb_client",
+    "anidb_clientver": "anidb_clientver",
 }
 
 SECRET_KEYS = {
@@ -72,6 +82,7 @@ SECRET_KEYS = {
     "telegram_bot_token",
     "jellyfin_api_key",
     "plex_token",
+    "tmdb_api_key",
 }
 
 
@@ -98,6 +109,9 @@ def _env_values(env: Settings) -> dict[str, str]:
         "plex_library_section_id": env.plex_library_section_id,
         "mal_client_id": env.mal_client_id,
         "mal_api_mode": "mal_v2" if env.mal_client_id.strip() else "jikan",
+        "tmdb_api_key": env.tmdb_api_key,
+        "anidb_client": env.anidb_client,
+        "anidb_clientver": env.anidb_clientver,
     }
 
 
@@ -126,6 +140,7 @@ class SettingsService:
             )
         self._seed_indexers(now)
         self._seed_path_mappings()
+        self._seed_scheduled_jobs()
         self.session.flush()
 
     def _seed_indexers(self, now: str) -> None:
@@ -148,6 +163,7 @@ class SettingsService:
                     base_url=base_url or "https://example.invalid/rss",
                     use_flaresolverr=0,
                     cloudflare_fallback=1,
+                    privacy="public",
                     created_at=now,
                     updated_at=now,
                 )
@@ -163,6 +179,25 @@ class SettingsService:
         for client, remote, local in wanted:
             if (client, remote) not in existing:
                 self.session.add(PathMapping(client=client, remote_path=remote, local_path=local))
+
+    def _seed_scheduled_jobs(self) -> None:
+        wanted = {
+            "watchlist_scan": 900,
+            "download_poll": 30,
+        }
+        existing = {row.job_key for row in self.session.query(ScheduledJob).all()}
+        now = utcnow_iso()
+        for key, interval in wanted.items():
+            if key in existing:
+                continue
+            self.session.add(
+                ScheduledJob(
+                    job_key=key,
+                    enabled=1,
+                    interval_seconds=interval,
+                    next_run_at=now,
+                )
+            )
 
     def get(self, key: str, default: str = "") -> str:
         row = self.session.get(Setting, key)

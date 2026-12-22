@@ -1,0 +1,71 @@
+{% if error %}
+<p class="text-rose-400 text-sm mb-3">qBittorrent: {{ error }}</p>
+{% endif %}
+<div class="bg-vault-900 border border-zinc-800 rounded-2xl overflow-x-auto">
+  <table class="w-full text-sm min-w-[720px]">
+    <thead class="text-left text-zinc-500 border-b border-zinc-800">
+      <tr>
+        <th class="px-3 py-2">Nombre</th>
+        <th class="px-3 py-2">Estado</th>
+        <th class="px-3 py-2">Progreso</th>
+        <th class="px-3 py-2">Velocidad</th>
+        <th class="px-3 py-2">ETA</th>
+        <th class="px-3 py-2">Importación</th>
+        <th class="px-3 py-2"></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      {% set torrent = row.torrent %}
+      {% set job = row.job %}
+      <tr class="border-b border-zinc-800/80">
+        <td class="px-3 py-2">{{ torrent.name }}</td>
+        <td class="px-3 py-2 text-zinc-400">{{ torrent.state }}</td>
+        <td class="px-3 py-2 w-40">
+          {% set pct = ((torrent.progress or 0) * 100) %}
+          <div class="h-2 bg-zinc-800 rounded-full overflow-hidden">
+            <div class="h-full bg-violet-500" style="width: {{ '%.1f'|format(pct) }}%"></div>
+          </div>
+          <div class="text-xs text-zinc-500 mt-1">{{ '%.1f'|format(pct) }}%</div>
+        </td>
+        <td class="px-3 py-2">{{ torrent.dlspeed|bytes }}/s</td>
+        <td class="px-3 py-2">{{ torrent.eta|eta }}</td>
+        <td class="px-3 py-2">{{ job_status.get(job.status, job.status) if job else 'Sin trabajo' }}</td>
+        <td class="px-3 py-2 whitespace-nowrap">
+          <button class="text-xs bg-zinc-800 rounded px-2 py-1" hx-post="/ui/descargas/{{ torrent.hash }}/pause" hx-target="#panel-descargas">Pausa</button>
+          <button class="text-xs bg-zinc-800 rounded px-2 py-1" hx-post="/ui/descargas/{{ torrent.hash }}/resume" hx-target="#panel-descargas">Seguir</button>
+          <button class="text-xs bg-rose-900/60 rounded px-2 py-1" hx-post="/ui/descargas/{{ torrent.hash }}/delete" hx-target="#panel-descargas" hx-confirm="¿Eliminar este torrent?">Borrar</button>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="px-3 py-4 text-zinc-500">{% if error %}No se pudo leer la lista de torrents.{% else %}No hay torrents en qBittorrent.{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="mt-4 bg-vault-900 border border-zinc-800 rounded-2xl overflow-x-auto">
+  <div class="px-4 py-2 border-b border-zinc-800 text-sm font-medium">Trabajos de importación</div>
+  <table class="w-full text-sm">
+    <thead class="text-left text-zinc-500 border-b border-zinc-800">
+      <tr>
+        <th class="px-3 py-2">Release</th>
+        <th class="px-3 py-2">Estado</th>
+        <th class="px-3 py-2">Progreso</th>
+        <th class="px-3 py-2">Error</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for job in jobs %}
+      <tr class="border-b border-zinc-800/80">
+        <td class="px-3 py-2">{{ job.release_title }}</td>
+        <td class="px-3 py-2">{{ job_status.get(job.status, job.status) }}</td>
+        <td class="px-3 py-2">{{ '%.0f'|format((job.progress or 0) * 100) }}%</td>
+        <td class="px-3 py-2 text-rose-400 text-xs">{{ job.error_message or '' }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="px-3 py-4 text-zinc-500">Todavía no hay trabajos.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

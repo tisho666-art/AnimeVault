@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% block title %}Configuración y Logs · AnimeVault{% endblock %}
+{% block content %}
+<section class="space-y-8">
+  <div>
+    <h1 class="text-2xl font-semibold">Configuración y Logs</h1>
+    <p class="text-zinc-400 text-sm mt-1">Indexers públicos, semi-privados y privados, clientes, metadatos y pruebas de conexión. UI en http://192.168.1.7:8765</p>
+  </div>
+
+  <div class="bg-vault-900 border border-zinc-800 rounded-2xl p-4 space-y-4">
+    <h2 class="font-medium">Indexers</h2>
+    <p class="text-xs text-zinc-500">Público: RSS o Torznab sin credenciales. Semi-privado y privado guardan API key, passkey, usuario, contraseña o cookie solo en la base local. Torznab cubre Jackett, Prowlarr y trackers privados con esa API. Las credenciales no se muestran ni se escriben en los logs.</p>
+    {% for indexer in indexers %}
+    <form hx-post="/ui/config/indexers/{{ indexer.id }}" hx-target="#idx-{{ indexer.id }}" class="border border-zinc-800 rounded-xl p-3 grid md:grid-cols-6 gap-2 text-sm">
+      <input name="name" value="{{ indexer.name }}" class="md:col-span-2 bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" {% if indexer.builtin %}readonly{% endif %}>
+      <select name="indexer_type" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" {% if indexer.builtin %}disabled{% endif %}>
+        {% for kind, label in [('nyaa', 'Nyaa'), ('animetosho', 'AnimeTosho'), ('rss', 'RSS'), ('torznab', 'Torznab')] %}
+        <option value="{{ kind }}" {% if indexer.indexer_type == kind %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      {% if indexer.builtin %}<input type="hidden" name="indexer_type" value="{{ indexer.indexer_type }}">{% endif %}
+      <select name="privacy" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1">
+        <option value="public" {% if indexer.privacy == 'public' %}selected{% endif %}>Público</option>
+        <option value="semi_private" {% if indexer.privacy == 'semi_private' %}selected{% endif %}>Semi-privado</option>
+        <option value="private" {% if indexer.privacy == 'private' %}selected{% endif %}>Privado</option>
+      </select>
+      <input name="priority" value="{{ indexer.priority }}" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" title="Prioridad">
+      <input name="base_url" value="{{ indexer.base_url }}" class="md:col-span-3 bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" placeholder="URL">
+      <input name="api_key" value="{{ indexer.api_key }}" placeholder="API key" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="off">
+      <input name="passkey" value="{{ indexer.passkey }}" placeholder="Passkey" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="off">
+      <input name="username" value="{{ indexer.username }}" placeholder="Usuario" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="off">
+      <input type="password" name="password" value="{{ indexer.password }}" placeholder="Contraseña" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="new-password">
+      <input name="cookie" value="{{ indexer.cookie }}" placeholder="Cookie" class="md:col-span-2 bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="off">
+      <label class="flex items-center gap-2"><input type="checkbox" name="enabled" {% if indexer.enabled %}checked{% endif %}> Activo</label>
+      <label class="flex items-center gap-2"><input type="checkbox" name="use_flaresolverr" {% if indexer.use_flaresolverr %}checked{% endif %}> Usar FlareSolverr</label>
+      <label class="flex items-center gap-2 md:col-span-2"><input type="checkbox" name="cloudflare_fallback" {% if indexer.cloudflare_fallback %}checked{% endif %}> Reintento Cloudflare</label>
+      <input name="extra_params" value="{{ indexer.extra_params or '' }}" placeholder="Parámetros extra JSON" class="md:col-span-2 bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1">
+      <input name="categories" value="{{ indexer.categories or '' }}" placeholder="Categorías Torznab" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1">
+      <button class="bg-zinc-800 hover:bg-zinc-700 rounded-lg px-3 py-1">Guardar</button>
+      <button type="button" class="bg-zinc-800 hover:bg-zinc-700 rounded-lg px-3 py-1"
+              hx-post="/ui/config/indexers/{{ indexer.id }}/test" hx-target="#idx-test-{{ indexer.id }}">Probar conexión</button>
+      {% if not indexer.builtin %}
+      <button type="button" class="bg-rose-900/50 rounded-lg px-3 py-1"
+              hx-post="/ui/config/indexers/{{ indexer.id }}/delete" hx-confirm="¿Eliminar este indexer?">Eliminar</button>
+      {% endif %}
+      <div id="idx-{{ indexer.id }}" class="md:col-span-3"></div>
+      <div id="idx-test-{{ indexer.id }}" class="md:col-span-3"></div>
+      {% if indexer.last_error %}<p class="md:col-span-6 text-xs text-rose-400">{{ indexer.last_error|friendly }}</p>{% endif %}
+    </form>
+    {% endfor %}
+    <form hx-post="/ui/config/indexers" hx-target="#new-indexer" class="grid md:grid-cols-4 gap-2 text-sm">
+      <input name="name" placeholder="Nombre" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" required>
+      <select name="indexer_type" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1">
+        <option value="rss">RSS</option>
+        <option value="torznab">Torznab (Jackett / Prowlarr / tracker)</option>
+      </select>
+      <select name="privacy" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1">
+        <option value="public">Público</option>
+        <option value="semi_private">Semi-privado</option>
+        <option value="private">Privado</option>
+      </select>
+      <input name="base_url" placeholder="URL" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" required>
+      <input name="api_key" placeholder="API key" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="off">
+      <input name="passkey" placeholder="Passkey" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="off">
+      <input name="username" placeholder="Usuario" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="off">
+      <input type="password" name="password" placeholder="Contraseña" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="new-password">
+      <input name="cookie" placeholder="Cookie" class="md:col-span-2 bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1" autocomplete="off">
+      <input name="priority" value="80" class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1">
+      <button class="bg-violet-600 hover:bg-violet-500 rounded-lg px-3 py-1">Añadir indexer</button>
+      <div id="new-indexer" class="md:col-span-4"></div>
+    </form>
+  </div>
+
+  <form hx-post="/ui/config/settings" hx-target="#settings-msg" class="space-y-6">
+    <div class="bg-vault-900 border border-zinc-800 rounded-2xl p-4 grid md:grid-cols-2 gap-3">
+      <h2 class="md:col-span-2 font-medium">qBittorrent</h2>
+      <label class="text-sm">Host<input name="qbit_host" value="{{ settings.qbit_host }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Puerto<input name="qbit_port" value="{{ settings.qbit_port }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Usuario<input name="qbit_user" value="{{ settings.qbit_user }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Contraseña<input type="password" name="qbit_pass" value="{{ settings.qbit_pass }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Categoría<input name="qbit_category" value="{{ settings.qbit_category }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Ruta de guardado<input name="qbit_save_path" value="{{ settings.qbit_save_path }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <div class="md:col-span-2">
+        <button type="button" class="bg-zinc-800 hover:bg-zinc-700 rounded-lg px-3 py-1.5 text-sm"
+                hx-post="/ui/tests/qbittorrent" hx-target="#test-qbit">Probar conexión</button>
+        <span id="test-qbit" class="ml-2"></span>
+      </div>
+    </div>
+
+    <div class="bg-vault-900 border border-zinc-800 rounded-2xl p-4 grid md:grid-cols-2 gap-3">
+      <h2 class="md:col-span-2 font-medium">FlareSolverr</h2>
+      <label class="text-sm md:col-span-2">URL<input name="flaresolverr_url" value="{{ settings.flaresolverr_url }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Timeout FlareSolverr (s)<input name="flaresolverr_timeout_seconds" value="{{ settings.flaresolverr_timeout_seconds }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Timeout directo (s)<input name="direct_timeout_seconds" value="{{ settings.direct_timeout_seconds }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <div class="md:col-span-2">
+        <button type="button" class="bg-zinc-800 hover:bg-zinc-700 rounded-lg px-3 py-1.5 text-sm"
+                hx-post="/ui/tests/flaresolverr" hx-target="#test-flare">Probar FlareSolverr</button>
+        <span id="test-flare" class="ml-2"></span>
+      </div>
+    </div>
+
+    <div class="bg-vault-900 border border-zinc-800 rounded-2xl p-4 grid md:grid-cols-2 gap-3">
+      <h2 class="md:col-span-2 font-medium">Renombrado e importación</h2>
+      <label class="text-sm md:col-span-2">Plantilla
+        <select name="rename_template" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2">
+          <option value="{Titulo} - S{temp:02d}E{ep:02d} [{calidad}].{ext}" {% if settings.rename_template.startswith('{Titulo} - S{temp:02d}E{ep:02d} [{calidad}]') %}selected{% endif %}>{Titulo} - S01E01 [1080p].mkv</option>
+          <option value="{Titulo} - S{temp:02d}E{ep:02d} - {titulo_episodio}.{ext}" {% if 'titulo_episodio' in settings.rename_template %}selected{% endif %}>{Titulo} - S01E01 - título.mkv</option>
+        </select>
+      </label>
+      <label class="text-sm">Modo de transferencia
+        <select name="transfer_mode" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2">
+          <option value="hardlink" {% if settings.transfer_mode == 'hardlink' %}selected{% endif %}>Hardlink</option>
+          <option value="copy" {% if settings.transfer_mode == 'copy' %}selected{% endif %}>Copia</option>
+          <option value="move" {% if settings.transfer_mode == 'move' %}selected{% endif %}>Movimiento</option>
+        </select>
+      </label>
+      <label class="text-sm">Sufijo de carpeta
+        <select name="folder_id_suffix" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2">
+          <option value="" {% if not settings.folder_id_suffix %}selected{% endif %}>Ninguno</option>
+          <option value="tvdb" {% if settings.folder_id_suffix == 'tvdb' %}selected{% endif %}>tvdbid</option>
+          <option value="tmdb" {% if settings.folder_id_suffix == 'tmdb' %}selected{% endif %}>tmdbid</option>
+        </select>
+      </label>
+      <label class="text-sm">Biblioteca<input name="library_dir" value="{{ settings.library_dir }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Descargas<input name="downloads_dir" value="{{ settings.downloads_dir }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+    </div>
+
+    <div class="bg-vault-900 border border-zinc-800 rounded-2xl p-4 grid md:grid-cols-2 gap-3">
+      <h2 class="md:col-span-2 font-medium">Jellyfin y Plex</h2>
+      <label class="text-sm">Jellyfin URL<input name="jellyfin_url" value="{{ settings.jellyfin_url }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Jellyfin API key<input type="password" name="jellyfin_api_key" value="{{ settings.jellyfin_api_key }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Jellyfin library id<input name="jellyfin_library_id" value="{{ settings.jellyfin_library_id }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Plex URL<input name="plex_url" value="{{ settings.plex_url }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Plex token<input type="password" name="plex_token" value="{{ settings.plex_token }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Plex section id<input name="plex_library_section_id" value="{{ settings.plex_library_section_id }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Debounce (s)<input name="library_refresh_debounce_seconds" value="{{ settings.library_refresh_debounce_seconds }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <div class="md:col-span-2 flex flex-wrap gap-2">
+        <button type="button" class="bg-zinc-800 hover:bg-zinc-700 rounded-lg px-3 py-1.5 text-sm" hx-post="/ui/tests/jellyfin" hx-target="#test-jelly">Probar Jellyfin</button>
+        <span id="test-jelly"></span>
+        <button type="button" class="bg-zinc-800 hover:bg-zinc-700 rounded-lg px-3 py-1.5 text-sm" hx-post="/ui/tests/plex" hx-target="#test-plex">Probar Plex</button>
+        <span id="test-plex"></span>
+        <button type="button" class="bg-zinc-800 hover:bg-zinc-700 rounded-lg px-3 py-1.5 text-sm" hx-post="/ui/tests/scan" hx-target="#test-scan">Escanear ahora</button>
+        <span id="test-scan"></span>
+      </div>
+    </div>
+
+    <div class="bg-vault-900 border border-zinc-800 rounded-2xl p-4 grid md:grid-cols-2 gap-3">
+      <h2 class="md:col-span-2 font-medium">Telegram</h2>
+      <label class="text-sm">Bot token<input type="password" name="telegram_bot_token" value="{{ settings.telegram_bot_token }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Chat ID<input name="telegram_chat_id" value="{{ settings.telegram_chat_id }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Activado
+        <select name="telegram_enabled" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2">
+          <option value="false" {% if settings.telegram_enabled != 'true' %}selected{% endif %}>No</option>
+          <option value="true" {% if settings.telegram_enabled == 'true' %}selected{% endif %}>Sí</option>
+        </select>
+      </label>
+      <label class="text-sm">Polling
+        <select name="telegram_polling_enabled" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2">
+          <option value="false" {% if settings.telegram_polling_enabled != 'true' %}selected{% endif %}>No</option>
+          <option value="true" {% if settings.telegram_polling_enabled == 'true' %}selected{% endif %}>Sí</option>
+        </select>
+      </label>
+      <div class="md:col-span-2">
+        <button type="button" class="bg-zinc-800 hover:bg-zinc-700 rounded-lg px-3 py-1.5 text-sm" hx-post="/ui/tests/telegram" hx-target="#test-tg">Enviar mensaje de prueba</button>
+        <span id="test-tg" class="ml-2"></span>
+      </div>
+    </div>
+
+    <div class="bg-vault-900 border border-zinc-800 rounded-2xl p-4 grid md:grid-cols-2 gap-3">
+      <h2 class="md:col-span-2 font-medium">Metadatos</h2>
+      <p class="md:col-span-2 text-xs text-zinc-500">La búsqueda, las carátulas y la importación usan el proveedor elegido. Si falta una clave, AnimeVault avisa y usa AniList. TMDB y AniDB se consultan solo por API oficial.</p>
+      {% if provider_notice %}<p class="md:col-span-2 text-sm text-amber-300">{{ provider_notice }}</p>{% endif %}
+      {% if not tmdb_configured %}<p class="md:col-span-2 text-sm text-amber-300">TMDB no se puede usar todavía: falta la API key. El campo queda vacío hasta que la pegues aquí o en TMDB_API_KEY.</p>{% endif %}
+      {% if not anidb_configured %}<p class="md:col-span-2 text-sm text-amber-300">AniDB no se puede usar todavía: falta el cliente registrado (ANIDB_CLIENT). Sin ese dato no hay fichas ni carátulas de AniDB.</p>{% endif %}
+      <label class="text-sm">Proveedor
+        <select name="metadata_provider" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2">
+          <option value="anilist" {% if settings.metadata_provider == 'anilist' %}selected{% endif %}>AniList</option>
+          <option value="mal" {% if settings.metadata_provider == 'mal' %}selected{% endif %}>MAL</option>
+          <option value="anidb" {% if settings.metadata_provider == 'anidb' %}selected{% endif %}>AniDB</option>
+          <option value="tmdb" {% if settings.metadata_provider == 'tmdb' %}selected{% endif %}>TMDB</option>
+        </select>
+      </label>
+      <label class="text-sm">Idioma por defecto
+        <select name="preferred_audio_subs" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2">
+          <option value="LAT" {% if settings.preferred_audio_subs == 'LAT' %}selected{% endif %}>Latino / español latino</option>
+          <option value="ESP" {% if settings.preferred_audio_subs == 'ESP' %}selected{% endif %}>Español / castellano</option>
+          <option value="ENG" {% if settings.preferred_audio_subs == 'ENG' %}selected{% endif %}>Inglés</option>
+          <option value="Multi" {% if settings.preferred_audio_subs == 'Multi' %}selected{% endif %}>Multi</option>
+          <option value="RAW" {% if settings.preferred_audio_subs == 'RAW' %}selected{% endif %}>RAW</option>
+        </select>
+      </label>
+      <label class="text-sm">Modo MAL
+        <select name="mal_api_mode" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2">
+          <option value="jikan" {% if settings.mal_api_mode == 'jikan' %}selected{% endif %}>Jikan v4</option>
+          <option value="mal_v2" {% if settings.mal_api_mode == 'mal_v2' %}selected{% endif %}>MAL API v2</option>
+        </select>
+      </label>
+      <label class="text-sm">MAL Client ID<input name="mal_client_id" value="{{ settings.mal_client_id }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">TMDB API key<input type="password" name="tmdb_api_key" value="{{ settings.tmdb_api_key }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2" autocomplete="new-password"></label>
+      <label class="text-sm">AniDB cliente<input name="anidb_client" value="{{ settings.anidb_client }}" placeholder="nombre registrado" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">AniDB versión de cliente<input name="anidb_clientver" value="{{ settings.anidb_clientver }}" placeholder="1" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Usuario AniList<input name="anilist_username" value="{{ settings.anilist_username }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Usuario MAL<input name="mal_username" value="{{ settings.mal_username }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Intervalo watchlist (s)<input name="watchlist_scan_interval_seconds" value="{{ settings.watchlist_scan_interval_seconds }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm">Intervalo descargas (s)<input name="download_poll_interval_seconds" value="{{ settings.download_poll_interval_seconds }}" class="mt-1 w-full bg-vault-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <button class="bg-violet-600 hover:bg-violet-500 rounded-lg px-4 py-2 text-sm">Guardar configuración</button>
+      <div id="settings-msg"></div>
+    </div>
+  </form>
+
+  <form hx-post="/ui/config/telegram" hx-target="#tg-msg" class="bg-vault-900 border border-zinc-800 rounded-2xl p-4 flex flex-wrap gap-4 text-sm">
+    <h2 class="w-full font-medium">Avisos de Telegram</h2>
+    <label class="flex items-center gap-2"><input type="checkbox" name="notify_episode_sent" {% if notify and notify.notify_episode_sent %}checked{% endif %}> Episodio enviado</label>
+    <label class="flex items-center gap-2"><input type="checkbox" name="notify_download_imported" {% if notify and notify.notify_download_imported %}checked{% endif %}> Descarga importada</label>
+    <label class="flex items-center gap-2"><input type="checkbox" name="notify_critical_errors" {% if notify and notify.notify_critical_errors %}checked{% endif %}> Errores críticos</label>
+    <button class="bg-zinc-800 hover:bg-zinc-700 rounded-lg px-3 py-1">Guardar avisos</button>
+    <div id="tg-msg"></div>
+  </form>
+
+  <div class="bg-vault-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
+    <div class="flex flex-wrap items-center gap-3">
+      <h2 class="font-medium">Logs por módulo</h2>
+      <select class="bg-vault-950 border border-zinc-700 rounded-lg px-2 py-1 text-sm"
+              hx-get="/ui/logs" hx-target="#logs-panel" hx-trigger="change" name="module">
+        <option value="">Todos</option>
+        {% for module in modules %}
+        <option value="{{ module }}" {% if selected_module == module %}selected{% endif %}>{{ module }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div id="logs-panel">
+      {% include "partials/logs.html" %}
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -1,8 +1,8 @@
 # AnimeVault
 
-Backend de la Fase 2: búsqueda en indexers, qBittorrent, importación a la biblioteca, metadatos, refresco de Jellyfin/Plex y bot de Telegram.
+AnimeVault busca, monitoriza, descarga y organiza anime. Incluye el backend de indexers, qBittorrent, importación, metadatos, Jellyfin/Plex y Telegram, más el scheduler de watchlist y la interfaz web en español.
 
-La UI web y el scheduler de watchlist quedan para la Fase 3.
+La UI se abre en `http://192.168.1.7:8765` (Buscador, Descargas, Watchlist, Configuración y Logs).
 
 ## Arranque local
 
@@ -30,6 +30,10 @@ Usar `Dockerfile` y `docker-compose.yml`. Valores de este NAS:
 - qBittorrent `127.0.0.1:8080`
 
 Dejar vacíos la contraseña de qBittorrent y los tokens de Jellyfin/Plex hasta configurarlos.
+
+Indexers extra, incluidos semi-privados y privados, se añaden en Configuración. Las credenciales se guardan en SQLite y no se versionan. TMDB necesita `TMDB_API_KEY`. AniDB necesita un cliente registrado en `ANIDB_CLIENT`. Si faltan, la UI lo indica y se usa AniList.
+
+El idioma por defecto es español latino (`LAT`). El inglés (`ENG`) se acepta con menor prioridad.
 
 ## Tests
 

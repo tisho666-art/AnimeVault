@@ -1,0 +1,24 @@
+<div class="overflow-x-auto max-w-full">
+  <table class="w-full text-xs">
+    <thead class="text-left text-zinc-500 border-b border-zinc-800">
+      <tr>
+        <th class="py-2 pr-3">Fecha</th>
+        <th class="py-2 pr-3">Módulo</th>
+        <th class="py-2 pr-3">Nivel</th>
+        <th class="py-2">Mensaje</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for log in logs %}
+      <tr class="border-b border-zinc-800/70 align-top">
+        <td class="py-1.5 pr-3 text-zinc-500 whitespace-nowrap">{{ log.created_at }}</td>
+        <td class="py-1.5 pr-3">{{ log.module }}</td>
+        <td class="py-1.5 pr-3 {% if log.level == 'error' %}text-rose-400{% elif log.level == 'warning' %}text-amber-300{% else %}text-zinc-400{% endif %}">{{ log.level }}</td>
+        <td class="py-1.5">{{ log.message|friendly }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="py-3 text-zinc-500">No hay logs.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
