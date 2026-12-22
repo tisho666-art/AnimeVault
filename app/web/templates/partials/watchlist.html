@@ -9,14 +9,14 @@
 {% else %}
 <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
   {% for item in items %}
-  <article class="bg-vault-900 border border-zinc-800 rounded-2xl overflow-hidden flex flex-col">
+  <article class="bg-vault-900 border border-zinc-800 rounded-2xl flex flex-col min-w-0">
     <div class="flex gap-3 p-3">
-      {% if item.cover_url or item.cover_cache_path %}
-      <img src="{% if item.cover_cache_path %}/covers/{{ item.anime_id }}{% else %}{{ item.cover_url }}{% endif %}" alt=""
-           class="w-20 h-28 object-cover rounded-lg bg-zinc-800"
-           onerror="this.onerror=null;{% if item.cover_url %}this.src='{{ item.cover_url }}';{% else %}this.remove();{% endif %}">
+      {% if item.cover_cache_path or item.cover_url %}
+      <img src="{% if item.cover_cache_path %}/covers/{{ item.anime_id }}{% else %}{{ item.cover_url }}{% endif %}" alt="Carátula de {{ item.title }}"
+           class="w-20 h-28 object-cover rounded-lg bg-zinc-800 shrink-0"
+           onerror="this.onerror=null;{% if item.cover_url %}this.src='{{ item.cover_url }}';{% else %}this.style.display='none';{% endif %}">
       {% else %}
-      <div class="w-20 h-28 rounded-lg bg-zinc-800 flex items-center justify-center text-[10px] text-zinc-500 text-center px-1">Sin carátula</div>
+      <div class="w-20 h-28 shrink-0 rounded-lg bg-zinc-800 flex items-center justify-center text-[10px] text-zinc-500 text-center px-1">Sin carátula</div>
       {% endif %}
       <div class="min-w-0 flex-1">
         <h3 class="font-medium leading-tight">{{ item.title }}</h3>
@@ -58,16 +58,16 @@
       <button type="button" class="bg-rose-900/50 rounded px-2 py-1"
               hx-post="/ui/watchlist/{{ item.id }}/delete" hx-target="#watchlist-panel" hx-confirm="¿Quitar de la watchlist?">Quitar</button>
     </form>
-    <div class="px-3 pb-3">
+    <div class="px-3 pb-3 min-w-0">
       <div class="text-xs text-zinc-500 mb-1">Registros de coincidencias</div>
-      <ul class="text-xs space-y-1 max-h-28 overflow-auto">
+      <ul class="watch-logs text-xs">
         {% for log in item.match_logs %}
         <li class="text-zinc-400"><span class="text-zinc-600">{{ log.created_at }}</span> {{ log.message }}</li>
         {% else %}
         <li class="text-zinc-600">Sin registros todavía.</li>
         {% endfor %}
       </ul>
-      {% if item.last_search_at %}<p class="text-[11px] text-zinc-600 mt-1">Última búsqueda: {{ item.last_search_at }}</p>{% endif %}
+      {% if item.last_search_at %}<p class="watch-last-search text-[11px] text-zinc-500">Última búsqueda: {{ item.last_search_at }}</p>{% endif %}
     </div>
   </article>
   {% endfor %}

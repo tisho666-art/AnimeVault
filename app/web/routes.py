@@ -11,7 +11,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app.config import get_env_settings
-from app.db.models import Anime, DownloadJob, Indexer, ModuleLog, TelegramNotificationSettings
+from app.db.models import Anime, DownloadJob, Indexer, LibraryItem, ModuleLog, TelegramNotificationSettings
 from app.db.session import session_scope
 from app.downloaders.qbittorrent import QBittorrentClient, QBittorrentError
 from app.indexers.http import HttpClient
@@ -382,10 +382,24 @@ async def ui_download_action(torrent_hash: str, action: str, request: Request) -
         session.close()
 
 
+async def _cache_watchlist_covers(request: Request, session: Session) -> None:
+    service = MetadataService(session, _http(request), SettingsService(session))
+    for item in session.query(LibraryItem).all():
+        anime = session.get(Anime, item.anime_id)
+        if anime is None or not anime.cover_url:
+            continue
+        cached = Path(anime.cover_cache_path) if anime.cover_cache_path else None
+        if cached is not None and cached.is_file():
+            continue
+        await service.cache_images(anime)
+
+
 @router.get("/watchlist", response_class=HTMLResponse)
-def watchlist_page(request: Request) -> HTMLResponse:
+async def watchlist_page(request: Request) -> HTMLResponse:
     session = session_scope()
     try:
+        await _cache_watchlist_covers(request, session)
+        session.commit()
         items = WatchlistService(session).list_items(include_logs=True)
         settings = SettingsService(session)
         return _page(
@@ -396,6 +410,9 @@ def watchlist_page(request: Request) -> HTMLResponse:
             anilist_username=settings.get("anilist_username"),
             mal_username=settings.get("mal_username"),
         )
+    except Exception:
+        session.rollback()
+        raise
     finally:
         session.close()
 
@@ -457,6 +474,7 @@ async def ui_import_list(
     try:
         settings = SettingsService(session)
         result = await MetadataService(session, _http(request), settings).import_list(source, list_status, username)
+        await _cache_watchlist_covers(request, session)
         session.commit()
         items = WatchlistService(session).list_items(include_logs=True)
         notice = f"Importadas {result.get('imported', 0)}, omitidas {result.get('skipped', 0)}."

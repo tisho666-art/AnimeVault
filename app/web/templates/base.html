@@ -12,6 +12,27 @@
   <style>
     .htmx-indicator { display: none; }
     .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display: inline-flex; }
+    .watch-logs {
+      max-height: 9.5rem;
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-right: 0.25rem;
+    }
+    .watch-logs li {
+      display: block;
+      margin: 0 0 0.45rem;
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      white-space: normal;
+    }
+    .watch-last-search {
+      margin-top: 0.6rem;
+      padding-top: 0.45rem;
+      border-top: 1px solid #27272a;
+      line-height: 1.4;
+    }
   </style>
   <script>
     document.addEventListener("htmx:beforeSwap", function () {
